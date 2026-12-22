@@ -1,0 +1,5 @@
+<resources>
+    <dimen name="orbit_margin">44dp</dimen>
+    <dimen name="orbit_gap">28dp</dimen>
+    <dimen name="orbit_header">78dp</dimen>
+</resources>

@@ -1,0 +1,26 @@
+instance_name = "Orbit"
+hostname = "Orbit-{side}"
+ipv4 = "10.126.126.{suffix}/24"
+listeners = ["udp://0.0.0.0:0"]
+routes = []
+
+[network_identity]
+network_name = "orbit-{network}"
+network_secret = "{key}"
+
+[[peer]]
+uri = "tcp://dreamlife.indevs.in:11010"
+
+[[peer]]
+uri = "tcp://us01.225284.xyz:11010"
+
+[flags]
+p2p_only = true
+disable_relay_data = true
+relay_network_whitelist = ""
+disable_upnp = true
+enable_encryption = true
+encryption_algorithm = "aes-256-gcm"
+bind_device = false
+enable_ipv6 = true
+mtu = 1380

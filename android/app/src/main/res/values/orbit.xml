@@ -1,0 +1,74 @@
+<resources>
+    <color name="orbit_accent">#F45A12</color>
+    <color name="orbit_paper">#FFFFFF</color>
+    <color name="orbit_muted">#64656D</color>
+    <color name="orbit_title">#111114</color>
+
+    <string name="orbit_setup">连接电脑</string>
+    <string name="orbit_instructions">1　电脑打开 Orbit，启动串流并生成配对码。\n\n2　平板和电脑连入同一路由器，点「扫码配对」。异地使用时，选择电脑上的异地配对码并允许 VPN。\n\n3　点电脑直接进入桌面。长按电脑可以切换应用、查看详情或移除记录。\n\n基于 Artemis · GPLv3</string>
+    <string name="orbit_summary">画质 · %1$s\n%4$.0f FPS · %5$s Mbps</string>
+    <string name="orbit_scan">扫码配对</string>
+    <string name="orbit_scan_hint">将电脑上的 Orbit 配对码放入取景框</string>
+    <string name="orbit_no_camera">相机不可用，可从图片识别或返回手动添加</string>
+    <string name="orbit_invalid">没有识别出有效的 Orbit 配对码，请重新扫描</string>
+    <string name="orbit_pick">从图片识别</string>
+    <string name="orbit_decoding">正在识别图片…</string>
+    <string name="orbit_pair_title">确认连接到这台电脑？</string>
+    <string name="orbit_pair_local">%1$s:%2$d\n\n请核对电脑上的地址，只使用自己电脑生成的配对码。</string>
+    <string name="orbit_pair_direct">%1$s:%2$d\n\n将启用 Orbit VPN。公共节点协助发现设备，可见连接元数据，视频只走 P2P。请确认二维码来自自己的电脑。\n\n同一家庭网络可扫「01 局域网」配对码。</string>
+    <string name="orbit_one_tap">异地直连并打开桌面　→</string>
+    <string name="orbit_pair">配对并连接</string>
+    <string name="orbit_pair_storage_error">配对信息保存失败，请检查设备存储空间。</string>
+    <string name="orbit_otp_error">配对未完成，请在电脑生成新的二维码后重试。</string>
+    <string name="orbit_unreachable">无法连接这台电脑。请检查主机和网络，再重新扫码。</string>
+    <string name="orbit_desktop_error">读取桌面失败，请检查主机是否在线、已授权此设备。</string>
+    <string name="orbit_connect">连接桌面　→</string>
+    <string name="orbit_pair_manual">输入 PIN 配对　→</string>
+    <string name="orbit_checking">检查连接中…</string>
+    <string name="orbit_offline">离线 · 查看选项</string>
+    <string name="orbit_direct">异地直连</string>
+    <string name="orbit_add">手动添加</string>
+    <string name="orbit_devices">我的电脑</string>
+    <string name="orbit_empty">正在发现附近的电脑</string>
+    <string name="orbit_help">打开电脑端 Orbit，扫描配对码开始连接</string>
+    <string name="orbit_settings">串流设置</string>
+    <string name="orbit_long_press">长按电脑管理连接和应用</string>
+
+    <style name="OrbitAction" parent="Widget.MaterialComponents.Button">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">52dp</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:paddingLeft">18dp</item>
+        <item name="android:paddingRight">18dp</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textColor">@color/orbit_paper</item>
+        <item name="android:textStyle">bold</item>
+        <item name="backgroundTint">@color/orbit_title</item>
+        <item name="cornerRadius">26dp</item>
+        <item name="elevation">0dp</item>
+    </style>
+    <style name="OrbitAction.Secondary">
+        <item name="android:textColor">@color/orbit_title</item>
+        <item name="backgroundTint">#FFFFFF</item>
+        <item name="strokeColor">#DADADD</item>
+        <item name="strokeWidth">1dp</item>
+    </style>
+    <style name="OrbitIcon" parent="Widget.AppCompat.ImageButton">
+        <item name="android:layout_width">48dp</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:padding">11dp</item>
+        <item name="android:scaleType">fitCenter</item>
+        <item name="android:background">?attr/selectableItemBackgroundBorderless</item>
+        <item name="android:tint">@color/orbit_muted</item>
+    </style>
+    <style name="OrbitHome" parent="Theme.MaterialComponents.Light.NoActionBar">
+        <item name="android:statusBarColor">@color/orbit_paper</item>
+        <item name="android:navigationBarColor">@color/orbit_paper</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowBackground">@color/orbit_paper</item>
+        <item name="colorAccent">@color/orbit_accent</item>
+        <item name="android:colorAccent">@color/orbit_accent</item>
+        <item name="android:forceDarkAllowed">false</item>
+    </style>
+</resources>

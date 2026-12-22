@@ -1,0 +1,23 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:paddingHorizontal="24dp" android:paddingVertical="12dp" android:orientation="vertical">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="退出串流后自动断开 VPN" android:textStyle="bold"/>
+        <Spinner android:id="@+id/link_idle" android:layout_width="match_parent" android:layout_height="48dp"/>
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="平板隧道 MTU" android:textStyle="bold"/>
+        <Spinner android:id="@+id/link_mtu" android:layout_width="match_parent" android:layout_height="48dp"/>
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="默认 1380。热点下出现丢包时可试 1360 或 1320。" android:layout_marginBottom="18dp"/>
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="备用发现节点 · 选填" android:textStyle="bold"/>
+        <EditText android:id="@+id/link_endpoint" android:layout_width="match_parent"
+            android:layout_height="48dp" android:inputType="textUri" android:singleLine="true" android:textSize="15sp"
+            android:hint="tcp://主机:端口"/>
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="内置 dreamlife.indevs.in 和 us01.225284.xyz。自定义节点请在两端填入相同地址。MTU 与节点下次连接时生效。" />
+        <Button android:id="@+id/link_notify" android:visibility="gone" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:text="允许通知以显示链路与断开按钮" />
+    </LinearLayout>
+</ScrollView>

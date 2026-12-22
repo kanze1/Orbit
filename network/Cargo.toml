@@ -1,0 +1,14 @@
+[package]
+name = "orbit-net"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# EasyTier 2.6.4 advertises Zstd RPC responses even with data compression disabled.
+easytier = { path = "../.build/easytier-src/easytier", default-features = false, features = ["magic-dns", "tun", "smoltcp", "wireguard", "aes-gcm", "zstd"] }
+futures = "0.3"
+jni = "0.21"
+

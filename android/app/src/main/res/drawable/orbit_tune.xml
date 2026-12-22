@@ -1,0 +1,7 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="22dp" android:height="22dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="@color/orbit_title" android:strokeWidth="1.6" android:strokeLineCap="round"
+        android:pathData="M3,7H21 M3,17H21"/>
+    <path android:fillColor="@color/orbit_paper" android:strokeColor="@color/orbit_accent" android:strokeWidth="1.8"
+        android:pathData="M5.5,7a2.5,2.5 0,1 0,5 0a2.5,2.5 0,1 0,-5 0 M13.5,17a2.5,2.5 0,1 0,5 0a2.5,2.5 0,1 0,-5 0"/>
+</vector>

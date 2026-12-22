@@ -1,0 +1,289 @@
+// Loopback HTTPS contract fixture mirrors ClassicOldSong/Apollo v0.4.6
+// src/confighttp.cpp and src/nvhttp.cpp. No running Apollo or service required.
+using System;
+using System.IO;
+using System.Net;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using System.Windows.Media.Imaging;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
+using Orbit.Engine;
+using QRCoder;
+
+static void Check(bool condition, string message)
+{
+    if (!condition) throw new Exception(message);
+    Console.WriteLine($"PASS  {message}");
+}
+static async Task MustFail(Func<Task> call, string message)
+{
+    try { await call(); }
+    catch (ApolloException) { Console.WriteLine($"PASS  {message}"); return; }
+    throw new Exception(message);
+}
+
+static void WriteFixture(string target, string name, string uri)
+{
+    // Only synthetic fixture credentials. No real Apollo or EasyTier configuration is read.
+    var file = Path.Combine(target, name);
+    using var data = QRCodeGenerator.GenerateQrCode(uri, QRCodeGenerator.ECCLevel.M);
+    // 80% retains the previous 224px decoder stress case.
+    foreach (int percent in new[] { 80, 100, 125, 150 })
+    {
+        var image = PairingImage.Render(uri, percent / 100.0);
+        int side = 280 * percent / 100;
+        var raster = new byte[side * side];
+        image.CopyPixels(raster, side, 0);
+        int cell = side / data.ModuleMatrix.Count;
+        int inset = (side - cell * data.ModuleMatrix.Count) / 2;
+        for (int y = 0; y < side; y++)
+        for (int x = 0; x < side; x++)
+        {
+            int dx = x - inset, dy = y - inset;
+            bool black = dx >= 0 && dy >= 0 && dx / cell < data.ModuleMatrix.Count &&
+                dy / cell < data.ModuleMatrix.Count && data.ModuleMatrix[dy / cell][dx / cell];
+            if (raster[y * side + x] != (black ? 0 : 255)) throw new Exception("partial QR module");
+        }
+        Check(image.IsFrozen && image.PixelWidth == side && image.PixelHeight == side,
+            $"{name} integer QR modules, {side}px at {percent}%");
+        var png = new PngBitmapEncoder();
+        png.Frames.Add(BitmapFrame.Create(image));
+        using var output = File.Create(file + (percent == 100 ? "" : $"-{percent}") + ".png");
+        png.Save(output);
+    }
+    File.WriteAllText(file + ".txt", uri);
+}
+
+var folder = Path.Combine(AppContext.BaseDirectory, "test-" + Guid.NewGuid().ToString());
+var path = Path.Combine(folder, "account.bin");
+var builder = WebApplication.CreateBuilder();
+builder.Logging.ClearProviders();
+using var key = RSA.Create(2048);
+var csr = new CertificateRequest("CN=localhost", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+using var ephemeral = csr.CreateSelfSigned(DateTimeOffset.Now.AddMinutes(-1), DateTimeOffset.Now.AddDays(1));
+// Windows Schannel needs a named key container, disposed with cert.
+using var cert = X509CertificateLoader.LoadPkcs12(ephemeral.Export(X509ContentType.Pfx), null);
+builder.WebHost.ConfigureKestrel(k => k.Listen(IPAddress.Loopback, 0, o => o.UseHttps(cert)));
+await using var app = builder.Build();
+string? password = null;
+string? passphrase = null;
+string? session = null;
+int loginCount = 0;
+string uuid = Guid.NewGuid().ToString();
+var device = new JsonObject {
+    ["name"] = "我的平板", ["uuid"] = uuid, ["connected"] = true, ["perm"] = 3u << 24,
+    ["allow_client_commands"] = false, ["display_mode"] = "3200x2136x60"
+};
+var paired = true;
+app.MapGet("/api/clients/list", (HttpContext ctx) => {
+    if (password == null) return Results.Redirect("/welcome", preserveMethod:true);
+    if (session == null || ctx.Request.Headers.Cookie.ToString() != "auth=" + session) return Results.Unauthorized();
+    return Results.Json(new { status = true, named_certs = paired ? new[] { device } : Array.Empty<JsonObject>() });
+});
+app.MapPost("/api/password", (JsonObject data) => {
+    if (password != null || (string?)data["newUsername"] != "orbit" ||
+        (string?)data["newPassword"] != (string?)data["confirmNewPassword"]) return Results.BadRequest();
+    password = (string?)data["newPassword"];
+    return Results.Json(new { status = true });
+});
+app.MapPost("/api/login", (HttpContext ctx, JsonObject data) => {
+    loginCount++;
+    if ((string?)data["username"] != "orbit" || (string?)data["password"] != password) return Results.Unauthorized();
+    session = $"A!%&()=-{loginCount}";
+    ctx.Response.Headers.SetCookie = $"auth={session}; Secure; SameSite=Strict; Max-Age=2592000; Path=/";
+    return Results.Ok();
+});
+app.MapPost("/api/otp", (HttpContext ctx, JsonObject data) => {
+    if (ctx.Request.Headers.Cookie.ToString() != "auth=" + session) return Results.Unauthorized();
+    passphrase = (string?)data["passphrase"];
+    return Results.Json(new { status = true, otp = "0012", name = "工作 站&#", ip = "198.18.0.1" });
+});
+app.MapPost("/api/clients/update", (JsonObject profile) => {
+    device = profile;
+    return Results.Json(new { status = (string?)profile["uuid"] == uuid });
+});
+app.MapPost("/api/clients/disconnect", (JsonObject body) => {
+    var ok = paired && (string?)body["uuid"] == uuid && (bool)device["connected"]!;
+    if (ok) device["connected"] = false;
+    return Results.Json(new { status = ok });
+});
+var config = new JsonObject {
+    ["lan_encryption_mode"] = "2", ["origin_web_ui_allowed"] = "pc",
+    ["upnp"] = "disabled", ["default_tab"] = "custom", ["nvenc_preset"] = "2"
+};
+int writes = 0;
+bool rejectSave = false;
+app.MapGet("/api/config", () => {
+    var json = (JsonObject)config.DeepClone();
+    json["platform"] = "windows";
+    json["version"] = "0.4.6";
+    json["vdisplayStatus"] = 0;
+    json["status"] = true;
+    return Results.Json(json);
+});
+app.MapPost("/api/config", (JsonObject body) => {
+    if (!rejectSave) { config = body; writes++; }
+    return Results.Json(new { status = !rejectSave });
+});
+app.MapPost("/api/clients/unpair", (JsonObject body) => {
+    if (paired && (string?)body["uuid"] == uuid) { paired = false; return Results.Json(new { status = true }); }
+    return Results.Json(new { status = false });
+});
+await app.StartAsync();
+int port = new Uri(System.Linq.Enumerable.Single(app.Urls)).Port;
+bool TestService(int p) => ApolloTrust.OwnsConnection(p, Environment.ProcessPath!);
+using var host = new ApolloClient(port, path, TestService);
+try
+{
+    using (var wrongOwner = new ApolloClient(port, path, p => ApolloTrust.OwnsConnection(p, "bad.exe")))
+        await MustFail(() => wrongOwner.GetStatusAsync(), "untrusted local process rejected");
+    Check((await host.GetStatusAsync()).State == ApolloState.SetupRequired, "first run redirect");
+    await host.InitializeAsync();
+    Check(password?.Length == 48 && host.ReadCredentials()?.Password == password &&
+          !Encoding.UTF8.GetString(File.ReadAllBytes(path)).Contains(password), "DPAPI secret persistence and recovery");
+    await MustFail(() => host.InitializeAsync(), "existing account protected");
+    var status = await host.GetStatusAsync();
+    Check(status.State == ApolloState.Ready && status.Devices[0] == new PairedDevice(uuid, "我的平板", true, false),
+        "cookie handling and device status");
+    await MustFail(() => host.CreatePairingAsync("192.168.1.1@remote"), "reject embedded authority");
+    await MustFail(() => host.CreatePairingAsync("8.8.8.8"), "reject public address");
+    var qr = await host.CreatePairingAsync("192.168.20.5");
+    Check(Regex.IsMatch(passphrase!, "^[A-F0-9]{32}$") &&
+          qr.Uri == $"art://192.168.20.5:47989?pin=0012&passphrase={passphrase}&name={Uri.EscapeDataString("工作 站&#")}" &&
+          qr.ExpiresAt > DateTimeOffset.UtcNow.AddMinutes(2) && qr.ExpiresAt <= DateTimeOffset.UtcNow.AddMinutes(3),
+          "OTP encoding, leading zero, lifetime, adapter selection");
+    WriteFixture(args[0], "lan", qr.Uri);
+    // Synthetic high-density QR which previously failed ZXing detection after 224px downscaling.
+    WriteFixture(args[0], "scaling", qr.Uri.Replace(passphrase!, "939F1407D56B16769822CA4F8E9FD256"));
+    var direct = await host.CreatePairingAsync("10.126.126.1");
+    Check(qr.Uri != direct.Uri && direct.Uri.Contains("&passphrase=" + passphrase + "&"),
+        "new OTP request on private network");
+    WriteFixture(args[0], "direct", direct.Uri + "&direct=" + Convert.ToHexString(RandomNumberGenerator.GetBytes(32)));
+    await host.GrantControlAsync(uuid);
+    Check((await host.GetStatusAsync()).Devices[0].CanControl && (uint)device["perm"]! == 0x07001E00 &&
+          !(bool)device["allow_client_commands"]! && (string?)device["display_mode"] == "3200x2136x60",
+          "grant launch/view/list/touch/pen/mouse/keyboard, preserve profile");
+    var interactive = await host.GetAccessAsync(uuid);
+    var partialInput = new DeviceAccess(0x03000800);
+    Check(partialInput.Control == null && partialInput.WithControl(partialInput.Control) == partialInput,
+        "leave a partially granted desktop profile intact");
+    var extras = interactive.With(DeviceAccess.Gamepad, true).With(DeviceAccess.PasteToHost, true);
+    await host.SetAccessAsync(uuid, interactive, extras);
+    Check((uint)device["perm"]! == 0x07011F00, "gamepad and host paste without host clipboard read");
+    await MustFail(() => host.SetAccessAsync(uuid, interactive, interactive), "reject stale device permissions");
+    var copyOnly = extras.With(DeviceAccess.PasteToHost, false).With(DeviceAccess.CopyFromHost, true);
+    await host.SetAccessAsync(uuid, extras, copyOnly);
+    Check((uint)device["perm"]! == 0x07021F00, "host clipboard read without host paste");
+    device["perm"] = 0x071F1F00u;
+    var admin = await host.GetAccessAsync(uuid);
+    var limited = admin.WithControl(false).With(DeviceAccess.Gamepad, false).With(DeviceAccess.CopyFromHost, false);
+    await host.SetAccessAsync(uuid, admin, limited);
+    Check((uint)device["perm"]! == 0x031D0000 && !(bool)device["allow_client_commands"]!,
+        "revoke desktop/gamepad/copy while preserving view/list, paste and unmanaged grants");
+    await host.DisconnectAsync(uuid);
+    Check((await host.GetStatusAsync()).Devices[0].Connected == false, "disconnect active stream without unpairing");
+    await MustFail(() => host.DisconnectAsync(uuid), "no stream to disconnect");
+
+    var initial = await host.ReadEncoderAsync();
+    Check(initial.Current == new NvencSettings("2",null,null) && initial.Original == null, "read stored NVENC keys and implicit defaults");
+    var custom = initial.Current.Customize("7", NvencSettings.Quarter, true);
+    Check(custom == new NvencSettings("7", null, "enabled"), "custom selection keeps implicit quarter pass");
+    await host.SaveEncoderAsync(initial, initial.Current.Customize("2", NvencSettings.Quarter, false));
+    Check(writes == 0, "unchanged NVENC selection does not rewrite Apollo config");
+    config["default_tab"] = "external change";
+    var before = config.DeepClone();
+    await host.SaveEncoderAsync(initial, NvencSettings.Fast);
+    var fast = await host.ReadEncoderAsync();
+    Check(fast.Current == NvencSettings.Fast && fast.Original == initial.Current && writes == 1 &&
+          (string?)config["default_tab"] == "external change" && !config.ContainsKey("vdisplayStatus") && !config.ContainsKey("status"),
+          "NVENC preserve independent changes and exclude GET metadata");
+    await MustFail(() => host.SaveEncoderAsync(initial, NvencSettings.Balanced), "reject stale NVENC settings");
+    await MustFail(() => host.SaveEncoderAsync(fast, new NvencSettings("8", null, null)), "reject invalid NVENC value");
+    rejectSave = true;
+    await MustFail(() => host.SaveEncoderAsync(fast, NvencSettings.Quality), "propagate rejected config write");
+    rejectSave = false;
+    Check(await host.ReadEncoderAsync() == fast, "preserve restore option after rejected write");
+    await host.SaveEncoderAsync(fast, NvencSettings.Balanced);
+    var balanced = await host.ReadEncoderAsync();
+    await host.SaveEncoderAsync(balanced, balanced.Original!);
+    Check(JsonNode.DeepEquals(before, config) && writes == 3 && await host.ReadEncoderAsync() == initial,
+        "restore exact NVENC omissions without modifying policy or restarting Apollo");
+    Check(initial.Current.Realtime && !initial.Current.Exclusive && !initial.Current.Revert &&
+          initial.Current.WithHostOptions(true, false, false) == initial.Current,
+        "default GPU priority and display settings remain implicit");
+    config["dd_configuration_option"] = "ensure_primary";
+    config["nvenc_realtime_hags"] = "disabled";
+    config["output_name"] = "fixture-output";
+    var originalDisplay = config.DeepClone();
+    var configured = await host.ReadEncoderAsync();
+    var fastOnExisting = configured.Current.Customize("1", NvencSettings.Single, false);
+    Check(!fastOnExisting.Realtime && fastOnExisting.DisplayPolicy == "ensure_primary" &&
+          fastOnExisting.WithHostOptions(false, false, false) == fastOnExisting,
+        "encoder presets preserve HAGS and existing display policy");
+    var exclusive = configured.Current.WithHostOptions(true, true, true);
+    await host.SaveEncoderAsync(configured, exclusive);
+    Check((string?)config["nvenc_realtime_hags"] == "enabled" &&
+          (string?)config["dd_configuration_option"] == "ensure_only_display" &&
+          (string?)config["dd_config_revert_on_disconnect"] == "enabled" &&
+          (string?)config["output_name"] == "fixture-output" && !config.ContainsKey("headless_mode"),
+        "explicit HAGS priority and target-only display without changing output or headless mode");
+    var selectedDisplay = await host.ReadEncoderAsync();
+    await host.SaveEncoderAsync(selectedDisplay, selectedDisplay.Original!);
+    Check(JsonNode.DeepEquals(originalDisplay, config), "restore HAGS, display policy and omitted disconnect setting");
+    await host.RevokeAsync(uuid);
+    Check((await host.GetStatusAsync()).Devices.Count == 0, "unpair device");
+    await MustFail(() => host.RevokeAsync(uuid), "propagate unpair status=false");
+    using (var resumed = new ApolloClient(port, path, _ => false))
+    {
+        Check((await resumed.GetStatusAsync()).State == ApolloState.Ready && loginCount == 2, "resume pinned session");
+        Check((await host.GetStatusAsync()).State == ApolloState.LoginRequired && loginCount == 2, "honor external login");
+        await MustFail(() => host.LoginAsync("orbit", "bad"), "reject wrong password");
+        await host.LoginAsync("orbit", password!);
+        Check((await host.GetStatusAsync()).State == ApolloState.Ready, "explicit login");
+    }
+    new AccountStore(path).Save(new("orbit", password!, new string('0',64)));
+    using (var changed = new ApolloClient(port, path, _ => true))
+        await MustFail(() => changed.GetStatusAsync(), "changed TLS fingerprint rejected");
+}
+finally
+{
+    await app.StopAsync();
+    if (File.Exists(path)) File.Delete(path);
+    if (Directory.Exists(folder)) Directory.Delete(folder);
+}
+Check((await host.GetStatusAsync()).State == ApolloState.Offline, "offline host");
+
+// Detached firewall rule objects never enter the active policy.
+foreach (var protocol in new[] { 6, 17 })
+{
+    dynamic detached = ApolloFirewall.NewRule();
+    detached.Protocol = protocol;
+    detached.Enabled = true;
+    Check(!ApolloFirewall.IsRestricted(detached), $"reject broad protocol {protocol} rule");
+    ApolloFirewall.Restrict(detached);
+    Check(ApolloFirewall.IsRestricted(detached) && !((string)detached.LocalPorts).Contains("47990"),
+        $"restrict protocol {protocol} to LAN streaming ports");
+}
+Check(ApolloSetup.Config.Contains("origin_web_ui_allowed = pc") &&
+      ApolloSetup.Config.Contains("lan_encryption_mode = 2") && ApolloSetup.Config.Contains("upnp = disabled"),
+      "first-start configuration");
+await MustFail(() => { ApolloSetup.VerifyInstaller(new MemoryStream(new byte[2])); return Task.CompletedTask; },
+    "reject invalid installer digest");
+if (args.Length == 2)
+{
+    using var image = File.OpenRead(args[1]);
+    ApolloSetup.VerifyInstaller(image);
+    Check(true, "bundled release hash");
+    ApolloSetup.CheckForConflicts();
+    new ApolloFirewall().CheckPolicy();
+    Check(true, "read-only host preflight");
+}
+
+

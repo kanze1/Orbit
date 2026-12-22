@@ -1,0 +1,198 @@
+using System;
+using System.IO;
+using System.Reflection;
+using System.ServiceProcess;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Orbit;
+using Orbit.Engine;
+using System.Windows.Threading;
+
+class Checks
+{
+    static void Assert(bool ok, string label)
+    {
+        if (!ok) throw new Exception(label);
+        Console.WriteLine("PASS " + label);
+    }
+    [STAThread]
+    static void Main(string[] args)
+    {
+        string fixture = new string('C', 64);
+        var config = DirectNetwork.Render(fixture);
+        Assert(DirectNetwork.ReadSecret(config) == fixture, "identical invite and service credentials");
+        string ipv4Only = config.Replace("enable_ipv6 = true", "enable_ipv6 = false");
+        Assert(ipv4Only != config && config.Contains("listeners = [\"udp://0.0.0.0:0\"]")
+            && DirectNetwork.UpgradeProfile(ipv4Only) == config, "add optional dual-stack transport to 0.1.3");
+        string single = ipv4Only.Replace("[[peer]]\nuri = \"tcp://us01.225284.xyz:11010\"\n\n", "");
+        Assert(single != config && DirectNetwork.UpgradeProfile(single.ReplaceLineEndings("\r\n")) == config, "add independent discovery peer to Windows 0.1.1");
+        string legacy = single.Replace("dreamlife.indevs.in", "public.easytier.top");
+        Assert(config != legacy && DirectNetwork.UpgradeProfile(legacy) == config, "upgrade discovery without changing keys");
+        Assert(DirectNetwork.UpgradeProfile(config) == config, "idempotent profile upgrade");
+        string custom = DirectNetwork.Render(fixture, new("udp://home.example:11010"));
+        Assert(DirectNetwork.ReadSecret(custom) == fixture && DirectNetwork.UpgradeProfile(custom) == custom, "preserve optional node and key");
+        foreach (string mtu in DirectOptions.Sizes)
+        {
+            string adjusted = DirectNetwork.Render(fixture, new("udp://home.example:11010", mtu));
+            Assert(adjusted.Contains("mtu = " + mtu) && DirectNetwork.UpgradeProfile(adjusted) == adjusted &&
+                DirectNetwork.UpgradeProfile(adjusted.Replace("enable_ipv6 = true", "enable_ipv6 = false")) == adjusted &&
+                DirectNetwork.ReadSecret(adjusted) == fixture, "MTU and backup node survive upgrade at " + mtu);
+        }
+        try
+        {
+            DirectNetwork.UpgradeProfile(config.Replace("mtu = 1380", "mtu = 9000"));
+            throw new Exception("unexpected MTU accepted");
+        }
+        catch (InvalidDataException) { Console.WriteLine("PASS reject unsupported MTU"); }
+        foreach (var uri in new[]{ "tcp://127.0.0.1:2", "tcp://a.b:70000", "tcp://abc.example:42\n[flags]", "ftp://home.example:9", "tcp://us01.225284.xyz:11010" })
+        {
+            try { DirectNetwork.Render(fixture, new(uri)); throw new Exception("invalid endpoint accepted"); }
+            catch (InvalidDataException) { }
+        }
+        Assert(HostPower.Read().Id != Guid.Empty, "read AC plan");
+        Assert(HostPower.DecodeCrashRestart(1) && !HostPower.DecodeCrashRestart(0), "decode Windows crash restart policy");
+        foreach (object value in new object[] { null, "1", 2 })
+        {
+            try { HostPower.DecodeCrashRestart(value); throw new Exception("invalid crash restart value accepted"); }
+            catch (InvalidDataException) { }
+        }
+        try { ServiceStatus.RequireManaged("Spooler"); throw new Exception("unrelated service accepted"); }
+        catch (InvalidOperationException) { Console.WriteLine("PASS reject unrelated service for startup changes"); }
+        var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Orbit");
+        static string Quote(string path) => path.Contains(' ') ? $"\"{path}\"" : path;
+        string core = Quote(@"\\?\" + Path.Combine(root, "Components", "easytier-core.exe"));
+        string command = $"{core} --config-file {Quote(Path.Combine(root, "direct.toml"))} --rpc-portal 127.0.0.1:0 --rpc-portal-whitelist ::1/128";
+        Assert(DirectNetwork.MatchesServiceCommand(command) && DirectNetwork.MatchesServiceCommand(command.Replace(@"\\?\", ""))
+            && !DirectNetwork.MatchesServiceCommand("other.exe " + command)
+            && !DirectNetwork.MatchesServiceCommand(command + " --other")
+            && !DirectNetwork.MatchesServiceCommand(null), "verify direct service identity and fixed arguments");
+        var original = new PowerPlan(Guid.NewGuid(), 1800, 3600);
+        Assert(!original.Awake && original.StayAwake.Awake && original.StayAwake.Id == original.Id && original.SleepSeconds == 1800, "reversible AC policy");
+        try
+        {
+            DirectNetwork.UpgradeProfile(legacy.Replace("p2p_only = true", "p2p_only = false"));
+            throw new Exception("changed relay policy accepted during upgrade");
+        }
+        catch (InvalidDataException) { Console.WriteLine("PASS reject modified legacy profile"); }
+        Assert(config.Contains("p2p_only = true") && config.Contains("disable_upnp = true") &&
+            config.Contains("disable_relay_data = true") && config.Contains("relay_network_whitelist = \"\"") &&
+            config.Contains("enable_encryption = true") && config.Contains("aes-256-gcm"), "no relay, no UPnP, AEAD");
+        foreach (string field in new[] { "disable_relay_data", "enable_encryption", "disable_upnp" })
+        {
+            try
+            {
+                DirectNetwork.UpgradeProfile(ipv4Only.Replace(field + " = true", field + " = false"));
+                throw new Exception("unsafe profile accepted for dual-stack upgrade");
+            }
+            catch (InvalidDataException) { Console.WriteLine("PASS reject altered " + field); }
+        }
+        try
+        {
+            DirectNetwork.ReadSecret(config.Replace("p2p_only = true", "p2p_only = false"));
+            throw new Exception("unsafe overlay config accepted");
+        }
+        catch (InvalidDataException) { Console.WriteLine("PASS reject edited profile"); }
+        RecoveryTests.Run(Assert).GetAwaiter().GetResult();
+        Assert(NvencSettings.Office is { QualityLevel: "4", Pass: NvencSettings.Single, Aq: false }, "office NVENC preset");
+        var app = new App();
+        app.InitializeComponent();
+        app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        Directory.CreateDirectory("dist");
+        var window = new MainWindow();
+        var tree = (FrameworkElement)window.Content;
+        var access = BindingFlags.DeclaredOnly | BindingFlags.Instance | BindingFlags.NonPublic;
+        void Call(string method, params object[] args) => typeof(MainWindow).GetMethod(method, access).Invoke(window, args);
+        void Snapshot(string name, int width, int height, Window secondary = null)
+        {
+            var tree = (FrameworkElement)(secondary ?? window).Content;
+            if (tree is ScrollViewer scroller) scroller.Background = Brushes.White;
+            tree.Measure(new Size(width, height)); tree.Arrange(new Rect(0, 0, width, height)); tree.UpdateLayout();
+            var image = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+            image.Render(tree);
+            var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(image));
+            using var file = File.Create(name + ".png"); png.Save(file);
+            Assert(file.Length > 10000, name + " renders");
+        }
+        Call("Render");
+        Snapshot(".build/offline013", 820, 590);
+        var power = new PowerWindow();
+        power.RefreshStatus();
+        var recovery = power.RecoveryPanel();
+        Assert(recovery.Content is StackPanel, "recovery settings open without writing");
+        recovery.Close();
+        Snapshot(".build/power014", 590, 890, power);
+        Assert(power.Timers.Text != "无法读取当前计划", "power settings render read-only");
+        Assert(power.LoginTray.IsChecked == WindowOptions.AtLogin, "power panel reads shared login preference");
+        Assert(power.ChangeCrash.IsEnabled ? power.CrashState.Text == (HostPower.ReadCrashRestart() ? "已开启" : "已关闭")
+            : power.CrashState.Text == "无法读取", "crash recovery preference renders read-only");
+        void Show(ServiceStatus status) => power.ShowService(status, power.ApolloState, power.ApolloStart, power.ApolloAuto);
+        Show(new(ServiceControllerStatus.Stopped, ServiceStartMode.Manual));
+        Assert(power.ApolloAuto.Visibility == Visibility.Visible && power.ApolloStart.Text == "手动", "manual service can be set to automatic");
+        Show(new(ServiceControllerStatus.Stopped, ServiceStartMode.Disabled));
+        Assert(power.ApolloAuto.Visibility == Visibility.Visible && power.ApolloStart.Text == "已禁用", "disabled service offers explicit opt-in");
+        Show(new(ServiceControllerStatus.Stopped, ServiceStartMode.Automatic));
+        Assert(power.ApolloAuto.Visibility == Visibility.Collapsed && power.ApolloState.Text == "已停止", "startup and live service status are independent");
+        Show(new(null, null));
+        Assert(power.ApolloAuto.Visibility == Visibility.Collapsed && power.ApolloState.Text == "未安装", "no startup action for absent service");
+        Show(new(null, null, "denied"));
+        Assert(power.ApolloAuto.Visibility == Visibility.Collapsed && power.ApolloState.Text == "无法读取", "no startup action for inaccessible service");
+        power.Close();
+        var encoder = new ApolloOptions(new EncoderState(new NvencSettings(null, null, null), null, "自动"));
+        encoder.Balanced.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        encoder.HostOptions.IsExpanded = true;
+        Snapshot(".build/nvenc013", 550, 820, encoder);
+        Assert(encoder.Aq.IsChecked == true, "NVENC preset selection without writing");
+        encoder.Close();
+        var accessPanel = new ApolloOptions(new PairedDevice(Guid.NewGuid().ToString(), "Pad", true, false), new DeviceAccess(3u<<24));
+        Snapshot(".build/rights013", 540, 520, accessPanel);
+        accessPanel.Close();
+        window.ApplyMotion(MotionMode.Economy);
+        Assert(window.Drawing.FramesPerSecond == 30 && !window.Drawing.Paused, "eco frame cap");
+        window.ApplyMotion(MotionMode.Smooth);
+        if (args is ["--video"]) Preview.Record(tree, window.Drawing);
+        window.Pause.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert(window.Drawing.Paused, "pause animation");
+        window.Wan.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert(window.NetworkHint.IsVisible || window.NetworkHint.Visibility == Visibility.Visible, "WAN panel");
+        window.Lan.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        typeof(MainWindow).GetField("status", access).SetValue(window, new ApolloStatus(ApolloState.Ready, [new(Guid.NewGuid().ToString(), "Pad", false, false)]));
+        Call("Render");
+        Assert(window.Devices.Children.Count == 1, "device and permissions");
+        // Public screenshots must never contain the build machine's network identity.
+        window.Machine.Text = "STUDIO";
+        window.Ip.Text = "192.168.50.10";
+        window.Adapter.Text = "Ethernet";
+        window.ApplyMotion(MotionMode.Smooth);
+        Snapshot("dist/Orbit-Windows", 1000, 660);
+        using (var shell = DesktopShell.Start(app, true))
+        {
+            Assert(shell != null && DesktopShell.Start(app, true) == null, "tray-only start and single instance");
+            Assert(app.Windows.Count == 1, "no extra dashboard created on tray startup");
+            if (args is ["--shell"])
+            {
+                shell.Open(true);
+                var dashboard = (MainWindow)app.MainWindow;
+                Assert(dashboard.TaskbarItemInfo.ThumbButtonInfos.Count == 3 &&
+                    dashboard.NetworkHint.Visibility == Visibility.Visible, "tray opens direct, registers three taskbar actions");
+                shell.Park();
+                Assert(!dashboard.IsVisible && app.Windows.Count == 1, "park releases dashboard");
+                shell.Open(false);
+                Assert(app.MainWindow != dashboard && ((MainWindow)app.MainWindow).LanRow.Visibility == Visibility.Visible,
+                    "restore opens a fresh LAN dashboard");
+                shell.Park();
+            }
+        }
+        var fixtureCode = new PairingCode("art://192.168.20.5:47989?pin=9510&passphrase=" + fixture[..32] + "&name=PC", DateTimeOffset.UtcNow.AddMinutes(3));
+        Call("ShowCode", fixtureCode);
+        Assert(window.Qr.Source != null && window.Drawing.Visibility == Visibility.Collapsed, "QR replaces animation");
+        Snapshot(".build/qr-ui-fixture", 846, 590);
+        typeof(MainWindow).GetField("expires", access).SetValue(window, DateTimeOffset.UtcNow.AddSeconds(-1));
+        Call("UpdateTime");
+        Assert(window.Qr.Source == null && window.Drawing.Visibility == Visibility.Visible, "expiration clears QR");
+        window.Close();
+        app.Shutdown();
+    }
+}
+

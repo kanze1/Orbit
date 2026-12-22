@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <RootNamespace>Orbit</RootNamespace>
+    <ApplicationIcon>orbit.ico</ApplicationIcon>
+    <Version>0.1.4</Version>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="orbit.png" />
+    <InternalsVisibleTo Include="OrbitChecks"/>
+    <PackageReference Include="QRCoder" Version="1.7.0" />
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.5" />
+    <EmbeddedResource Include="../network/peer.toml" LogicalName="Orbit.peer.toml" />
+  </ItemGroup>
+</Project>
+

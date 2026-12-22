@@ -1,0 +1,39 @@
+name: 连接或画质问题
+description: 报告配对、直连、串流或切网时遇到的问题
+title: "[连接] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请只提供脱敏的文字。不要上传配对码、密钥、完整日志、设备标识或公网地址。
+        如果涉及未授权访问，请先阅读 SECURITY.md，勿提交公开工单。
+  - type: input
+    id: environment
+    attributes:
+      label: 两端版本及环境
+      placeholder: Windows 与 Android 版本、GPU、平板型号、两端 Orbit 版本
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: 使用方式
+      options:
+        - 01 局域网
+        - 02 异地直连
+        - 切换网络时
+        - 其他
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: 复现过程与实际结果
+      description: 从哪一步开始异常，界面最后显示什么，预期行为是什么？
+    validations:
+      required: true
+  - type: textarea
+    id: stats
+    attributes:
+      label: 可选的性能统计
+      description: 协议、RTT、探测丢包、帧率、编码、目标码率及解码时间。请区分探测丢包和视频帧丢失。

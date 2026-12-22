@@ -1,0 +1,19 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@color/orbit_paper" android:padding="16dp">
+    <TextView android:id="@+id/orbit_scan_hint" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="@string/orbit_scan_hint" android:textSize="17sp" android:gravity="center"
+        android:textColor="@color/orbit_title" android:paddingBottom="14dp"/>
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:foreground="@drawable/orbit_focus" android:background="#070D16">
+        <com.journeyapps.barcodescanner.BarcodeView android:id="@+id/orbit_camera"
+            android:layout_width="match_parent" android:layout_height="match_parent"/>
+    </FrameLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:gravity="center" android:paddingTop="12dp">
+        <com.google.android.material.button.MaterialButton style="@style/OrbitAction.Secondary"
+            android:id="@+id/orbit_cancel" android:text="@android:string/cancel"/>
+        <com.google.android.material.button.MaterialButton style="@style/OrbitAction"
+            android:layout_marginStart="12dp" android:id="@+id/orbit_pick" android:text="@string/orbit_pick"/>
+    </LinearLayout>
+</LinearLayout>

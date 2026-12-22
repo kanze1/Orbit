@@ -1,0 +1,88 @@
+<Window x:Class="Orbit.PowerWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="Orbit  ·  后台与电源" Width="606" SizeToContent="Height" WindowStartupLocation="CenterOwner"
+ ResizeMode="NoResize" ShowInTaskbar="False" Background="White" Foreground="{StaticResource Ink}"
+ FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="14" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+ <Window.Resources>
+  <Style x:Key="Hint" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+   <Setter Property="Foreground" Value="{StaticResource Soft}"/>
+   <Setter Property="LineHeight" Value="21"/>
+   <Setter Property="FontSize" Value="13"/>
+  </Style>
+  <Style x:Key="Rule" TargetType="Border">
+   <Setter Property="BorderBrush" Value="#E7E7EB"/>
+   <Setter Property="BorderThickness" Value="0,0,0,1"/>
+   <Setter Property="Padding" Value="0,0,0,17"/>
+   <Setter Property="Margin" Value="0,0,0,17"/>
+  </Style>
+ </Window.Resources>
+ <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+  <StackPanel Margin="30,24">
+   <DockPanel Margin="0,0,0,20">
+    <Button DockPanel.Dock="Right" Click="Refresh" Content="刷新状态"/>
+    <Ellipse Width="9" Height="9" Fill="#F3550D" Margin="0,0,11,0"/>
+    <TextBlock Text="后台与电源" FontSize="23" FontWeight="SemiBold"/>
+   </DockPanel>
+   <Border Style="{StaticResource Rule}">
+    <StackPanel>
+     <TextBlock FontSize="17" FontWeight="SemiBold" Text="开机自启" Margin="0,0,0,10"/>
+     <Grid>
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <TextBlock Style="{StaticResource Hint}" Text="Windows 服务"/>
+      <TextBlock Style="{StaticResource Hint}" Grid.Column="1" Text="当前状态"/>
+      <TextBlock Style="{StaticResource Hint}" Grid.Column="2" Text="启动方式"/>
+      <TextBlock Grid.Row="1" Text="桌面串流  ·  Apollo" Padding="0,9,0,6"/>
+      <TextBlock Grid.Row="1" Grid.Column="1" Name="ApolloState"/>
+      <TextBlock Grid.Row="1" Grid.Column="2" Name="ApolloStart"/>
+      <Button Grid.Row="1" Grid.Column="3" Name="ApolloAuto" Visibility="Collapsed" Padding="12,5" Margin="0,3" Click="EnableAutomatic" Content="设为自动" AutomationProperties.Name="将 Apollo 设为自动启动"/>
+      <TextBlock Grid.Row="2" Text="异地直连  ·  Orbit Direct"/>
+      <TextBlock Grid.Row="2" Grid.Column="1" Name="DirectState"/>
+      <TextBlock Grid.Row="2" Grid.Column="2" Name="DirectStart"/>
+      <Button Grid.Row="2" Grid.Column="3" Name="DirectAuto" Visibility="Collapsed" Padding="12,5" Margin="0,3" Click="EnableAutomatic" Content="设为自动" AutomationProperties.Name="将 Orbit Direct 设为自动启动"/>
+     </Grid>
+     <TextBlock Style="{StaticResource Hint}" Margin="0,10,0,12" Text="自动服务随 Windows 启动，无需登录。仅在家使用串流时只需 Apollo。"/>
+     <CheckBox Name="LoginTray" Click="ChangeLogin" Content="我登录 Windows 后自动启动 Orbit 托盘，不弹出窗口"/>
+     <TextBlock Name="LoginHint" Style="{StaticResource Hint}" Margin="0,6,0,0"/>
+    </StackPanel>
+   </Border>
+   <Border Style="{StaticResource Rule}">
+    <StackPanel>
+     <DockPanel>
+      <Button DockPanel.Dock="Right" Click="OpenRecovery" Content="平板重启电脑…"/>
+      <TextBlock FontSize="17" FontWeight="SemiBold" Text="远程恢复"/>
+     </DockPanel>
+     <TextBlock Style="{StaticResource Hint}" Margin="0,5,0,0" Text="通过家庭网络或 Orbit 直连，允许指定平板在串流无法打开时请求重启 Windows。"/>
+     <DockPanel Margin="0,12,0,0">
+      <Button DockPanel.Dock="Right" Name="ChangeCrash" Click="ToggleCrashRestart" IsEnabled="False" Content="开启"/>
+      <TextBlock Text="Windows 蓝屏后自动重启" Margin="0,0,16,0"/>
+      <TextBlock Name="CrashState" Foreground="{StaticResource Soft}"/>
+     </DockPanel>
+     <TextBlock Style="{StaticResource Hint}" Margin="0,5,0,0" Text="若整机完全卡死，Windows 无法处理网络请求。此时需按机箱重启键或使用独立的硬件远程管理设备。"/>
+    </StackPanel>
+   </Border>
+   <Border Style="{StaticResource Rule}">
+    <StackPanel>
+     <DockPanel>
+      <Button DockPanel.Dock="Right" Name="ChangePlan" Click="Change" Style="{StaticResource primary}" Padding="18,10" IsEnabled="False" Content="保持唤醒"/>
+      <StackPanel>
+       <TextBlock FontSize="17" FontWeight="SemiBold" Text="接通电源时"/>
+       <TextBlock Name="Timers" Margin="0,7,0,0"/>
+      </StackPanel>
+     </DockPanel>
+     <TextBlock Name="PlanHint" Style="{StaticResource Hint}" Margin="0,10,0,0"/>
+    </StackPanel>
+   </Border>
+   <Border Style="{StaticResource Rule}">
+    <StackPanel>
+     <TextBlock FontSize="17" FontWeight="SemiBold" Text="停电后自动开机"/>
+     <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="若主板支持，在 BIOS / UEFI 中将 Restore AC Power Loss 或 AC BACK 设为 Power On 或 Always On。短时停电可用 UPS 给电脑和路由器供电。"/>
+     <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0" Text="若开机前需要输入磁盘解锁码，仍需到场解锁。出门前建议重启一次，验证平板能否连到登录界面。"/>
+    </StackPanel>
+   </Border>
+   <DockPanel>
+    <Button DockPanel.Dock="Right" Content="完成" IsCancel="True" Padding="22,9"/>
+    <Button Click="OpenSystemPower" Content="Windows 电源设置  ↗" HorizontalAlignment="Left" Background="Transparent" Padding="0,8,12,8"/>
+   </DockPanel>
+  </StackPanel>
+ </ScrollViewer>
+</Window>

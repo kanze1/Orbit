@@ -1,0 +1,44 @@
+name: Checks
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows desktop
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - name: Run desktop checks
+        run: |
+          New-Item -ItemType Directory -Force .build | Out-Null
+          dotnet run --project tests/windows -c Release
+
+  android:
+    name: Android unit tests
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install project SDK components
+        run: |
+          & "$env:ANDROID_HOME\cmdline-tools\latest\bin\sdkmanager.bat" --install "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358"
+      - name: Restore native dependencies
+        run: .\scripts\prepare-native.ps1
+      - name: Run Android unit tests
+        working-directory: android
+        run: .\gradlew.bat :app:testNonRoot_gameDebugUnitTest --no-daemon --console=plain
