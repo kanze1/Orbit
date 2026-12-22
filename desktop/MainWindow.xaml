@@ -70,7 +70,7 @@
     </Grid>
    </Border>
    <DockPanel Grid.Row="3" Margin="0,18,0,0">
-    <TextBlock DockPanel.Dock="Right" Text="ORBIT   /   0.1.4" FontFamily="Consolas" FontSize="12" Foreground="#75757E" Margin="12,0,0,0"/>
+    <Button DockPanel.Dock="Right" Click="Licenses" Content="开源许可   /   0.1.5" FontSize="12" Foreground="{StaticResource Soft}" Background="Transparent" Padding="6,4" Margin="12,0,0,0"/>
     <TextBlock Name="Notice" FontSize="13" Foreground="{StaticResource Soft}" Text="视频在设备之间直接传输。"/>
    </DockPanel>
   </Grid>

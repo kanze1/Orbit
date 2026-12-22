@@ -197,6 +197,7 @@ public class PcView extends AppCompatActivity implements AdapterFragmentCallback
                 new AlertDialog.Builder(PcView.this)
                         .setTitle(R.string.orbit_setup)
                         .setMessage(R.string.orbit_instructions)
+                        .setNeutralButton("开源许可", (dialog, which) -> OrbitNotices.show(PcView.this))
                         .setPositiveButton(android.R.string.ok, null).show();
             }
         });

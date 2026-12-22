@@ -1,6 +1,6 @@
 # Orbit 平板端
 
-应用 ID 是 `io.kanzei.orbit`，版本 0.1.4（versionCode 5），建议配合 Windows 0.1.4 使用。非 root 包面向 Android 7.0 及以上的 64 位 ARM 平板和 x86_64 模拟器。串流由 Moonlight 的 JNI 库处理，二维码识别在设备内完成，异地直连使用内嵌的 EasyTier。已有用户可以用同签名 APK 覆盖安装，保留配对和配置。
+应用 ID 是 `io.kanzei.orbit`，版本 0.1.5（versionCode 6），建议配合 Windows 0.1.5 使用。非 root 包面向 Android 7.0 及以上的 64 位 ARM 平板和 x86_64 模拟器。串流由 Moonlight 的 JNI 库处理，二维码识别在设备内完成，异地直连使用内嵌的 EasyTier。已有用户可以用同签名 APK 覆盖安装，保留配对和配置。
 
 ## 电源与恢复
 
@@ -48,14 +48,14 @@ EasyTier 2.6.4 的 RPC 客户端声明接受 Zstd 响应。即使关闭数据压
 
 ## Windows 构建
 
-从仓库根目录运行。使用 PowerShell 7.4 以上、JDK 21、Git、Rust 稳定版及两个 Android target。Android SDK 放在 `%LOCALAPPDATA%\Android\Sdk`，安装 platform 36、Build Tools 36.0.0、NDK 28.2.13676358。项目使用 Gradle Wrapper 8.13 和 Android Gradle Plugin 8.12.0。
+从仓库根目录运行。使用 PowerShell 7.4 以上、JDK 21、Git、Rust 稳定版及两个 Android target。Android SDK 放在 `%LOCALAPPDATA%\Android\Sdk`，安装 platform 36、Build Tools 36.0.0、NDK 28.2.13676358、CMake 3.22.1。安装 Python 3 和 Visual Studio C++ 构建工具。项目使用 Gradle Wrapper 8.13 和 Android Gradle Plugin 8.12.0。
 
 ```powershell
 rustup target add aarch64-linux-android x86_64-linux-android
 pwsh -NoProfile -File scripts/build-android.ps1
 ```
 
-公开源码预览不含 OpenSSL 和 Opus 的预编译静态库及头文件。`scripts/build-android.ps1` 自动调用 `scripts/prepare-native.ps1`，从指定提交的 Artemis 归档校验并恢复这些依赖，随后通过 `scripts/build-network.ps1` 构建两个 ABI 的直连库。恢复的 `app/src/main/jni/moonlight-core/openssl` 和 `libopus` 目录由 Git 忽略。首次构建需访问 GitHub、Gradle、Google Maven、Maven Central、JitPack 和 crates.io。
+构建脚本调用 `scripts/prepare-native.ps1` 校验上游原始源码并编译两种 ABI 的 Mbed TLS 和 Opus，再调用 `scripts/build-network.ps1` 编译 EasyTier 组网库。首次构建需要访问 GitHub、Xiph、Gradle、Google Maven、Maven Central、JitPack 和 crates.io。可从[发布页](https://github.com/kanze1/Orbit/releases/tag/v0.1.5)获取相应的源代码、依赖与重新链接资料，详见[许可和重建说明](../notices/Android.md)。
 
 构建脚本生成 nonRoot_game release 包，校验两种 ABI 的串流和组网库、APK 对齐及签名，将安装包写入 `dist/Orbit-Android.apk`。若直接使用 Android Studio，先从仓库根目录分别运行 `pwsh -NoProfile -File scripts/prepare-native.ps1` 和 `pwsh -NoProfile -File scripts/build-network.ps1`，再打开 `android` 工程。
 
@@ -93,10 +93,10 @@ python tests/android/otp_unavailable.py
 
 ## 代码与依赖来源
 
-Orbit 在 Artemis 基础上修改了首页、扫码配对、连接管理与串流设置。参见 [Android 上游署名与发布核对表](../notices/Android.md) 和 [第三方声明原文](../notices/Android-ThirdParty.md)。下列版本对应本仓库引入的源码，构建 Orbit 请使用上文的 Windows 构建步骤。
+Orbit 在 Artemis 基础上修改了首页、扫码配对、连接管理与串流设置。参见 [Android 上游署名与重建说明](../notices/Android.md) 和 [第三方声明原文](../notices/Android-ThirdParty.md)。下列版本对应本仓库引入的源码，构建 Orbit 请使用上文的 Windows 构建步骤。
 
 - [Artemis v20.2.6](https://github.com/ClassicOldSong/moonlight-android/tree/4de0227fb6ae5c9ad9f7cc486aed7c3571f5f62f) 提供 Android 客户端。保留其原始 [README](README.md) 和 [GPLv3 许可证](LICENSE.txt)，其中的上游下载链接指向 Artemis。
 - [moonlight-common-c](https://github.com/ClassicOldSong/moonlight-common-c/tree/ad329b240f18826f320ce6a99226b36354b86b59) 及 [enet](https://github.com/cgutman/enet/tree/115a10baa1d7f291ff5b870765610fd3b4a6e43c) 位于 `app/src/main/jni/moonlight-core/moonlight-common-c`，各自附有许可证。
-- 本地构建从 Artemis 归档恢复 OpenSSL 1.1.1q 和 Opus 1.5.2，静态库的上游构建来源见 [Build.txt](app/src/main/jni/moonlight-core/Build.txt)。[OpenSSL LICENSE](../notices/Android-ThirdParty.md#openssl-111q) 与 [Opus COPYING](../notices/Android-ThirdParty.md#opus-152) 取自各自的官方版本标签。
+- [Mbed TLS 3.6.8](../notices/Android-ThirdParty.md#mbed-tls-368) 和 [Opus 1.6.1](../notices/Android-ThirdParty.md#opus-161) 的构建方式见 [Build.txt](app/src/main/jni/moonlight-core/Build.txt)。
 - [ZXing Android Embedded 4.3.0](https://github.com/journeyapps/zxing-android-embedded/tree/v4.3.0) 和 [ZXing Core 3.5.3](https://github.com/zxing/zxing/tree/zxing-3.5.3) 提供二维码扫描和图片解码，依赖版本见 [app/build.gradle](app/build.gradle)。
 - [EasyTier v2.6.4](https://github.com/EasyTier/EasyTier/tree/8428a89d2dabc94c97d370ec607c6ca142473626) 由 [Rust JNI 入口](../network/src/lib.rs) 管理，网络依赖版本记录在 [Cargo.lock](../network/Cargo.lock)。

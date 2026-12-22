@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
@@ -12,6 +13,7 @@ using System.ServiceProcess;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Microsoft.Win32;
+using Orbit.Engine;
 
 namespace Orbit;
 
@@ -158,11 +160,41 @@ internal static class DirectNetwork
         return uri + "&direct=" + ReadSecret(File.ReadAllText(Config));
     }
 
-    static void Verify(string path, string digest)
+    static readonly (string Name, string Digest)[] Packages =
+    [
+        ("easytier-core.exe", "DA7EB2D24B5416F3D3407636949E964A0750E3F9DC53A828CB6799A57EAD445D"),
+        ("easytier-cli.exe", "D8783E851E944B44A9B71B39FD02F227EC0A2A82B3165C55EAD5DD32DCDE53A1"),
+        ("wintun.dll", "E5DA8447DC2C320EDC0FC52FA01885C103DE8C118481F683643CACC3220DAFCE")
+    ];
+
+    internal static void ExtractComponents(byte[] package, string directory)
     {
-        using var file = File.OpenRead(path);
-        if (Convert.ToHexString(SHA256.HashData(file)) != digest)
-            throw new InvalidDataException("EasyTier 组件校验失败，请重新安装 Orbit。");
+        UpstreamPackage.EasyTier.Verify(package);
+        using var archive = new ZipArchive(new MemoryStream(package, false), ZipArchiveMode.Read);
+        Directory.CreateDirectory(directory);
+        foreach (var (name, digest) in Packages)
+        {
+            string path = Path.Combine(directory, name);
+            if (File.Exists(path)) continue;
+            var entry = archive.GetEntry("easytier-windows-x86_64/" + name)
+                ?? throw new InvalidDataException($"上游组件中缺少 {name}。");
+            using var input = entry.Open();
+            var image = new byte[checked((int)entry.Length)];
+            input.ReadExactly(image);
+            if (Convert.ToHexString(SHA256.HashData(image)) != digest)
+                throw new InvalidDataException($"{name} 的 SHA-256 校验失败。");
+            UpstreamPackage.CreateFile(path, image);
+        }
+    }
+
+    static void VerifyComponents()
+    {
+        foreach (var (name, digest) in Packages)
+        {
+            using var file = File.OpenRead(Path.Combine(Tools, name));
+            if (Convert.ToHexString(SHA256.HashData(file)) != digest)
+                throw new InvalidDataException($"{name} 组件校验失败，请核对安装目录。");
+        }
     }
 
     static async Task Execute(params string[] args)
@@ -199,15 +231,15 @@ internal static class DirectNetwork
             throw new InvalidOperationException("请先安装标准 Windows 版 Orbit，再管理异地直连。");
         if (Installed && !OwnService) throw new InvalidOperationException("服务名 OrbitDirect 已被其他程序占用。");
         if (options != null && (!OwnService || !Configured)) throw new InvalidOperationException("请先启用异地直连。");
-        Verify(Cli, "D8783E851E944B44A9B71B39FD02F227EC0A2A82B3165C55EAD5DD32DCDE53A1");
+        if (enable && !Installed && Packages.Any(p => !File.Exists(Path.Combine(Tools, p.Name))))
+            ExtractComponents(await UpstreamPackage.EasyTier.Download(), Tools);
+        if (enable || OwnService) VerifyComponents();
         if (!enable)
         {
             if (OwnService) await Execute("uninstall");
             if (Configured) File.Delete(Config);
             return;
         }
-        Verify(Core, "DA7EB2D24B5416F3D3407636949E964A0750E3F9DC53A828CB6799A57EAD445D");
-        Verify(Path.Combine(Tools, "wintun.dll"), "E5DA8447DC2C320EDC0FC52FA01885C103DE8C118481F683643CACC3220DAFCE");
         if (!Installed && Addresses().Any(x => x.ip.StartsWith("10.126.126.", StringComparison.Ordinal)))
             throw new InvalidOperationException("10.126.126.0/24 已由其他网络占用。");
         if (!Configured)

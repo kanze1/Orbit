@@ -88,7 +88,7 @@ public static class ApolloSetup
 
     public static Task InstallAsync() => Task.Run(Install);
 
-    private static void Install()
+    private static async Task Install()
     {
         using var identity = WindowsIdentity.GetCurrent();
         if (!Environment.Is64BitProcess || !new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
@@ -98,11 +98,11 @@ public static class ApolloSetup
             CheckForConflicts();
             var firewall = new ApolloFirewall();
             firewall.CheckPolicy();
-            var source = Path.Combine(AppContext.BaseDirectory, "Components", Installer);
-            if (!File.Exists(source)) throw new ApolloException("找不到 Components 下的 Apollo 安装包。");
+            var source = Path.Combine(Programs, "Orbit", "Components", Installer);
             // Execute only the verified copy in an administrator-owned directory.
             var setup = Path.Combine(Programs, $"Orbit-Apollo-{Guid.NewGuid():N}.exe");
-            File.Copy(source, setup);
+            if (File.Exists(source)) File.Copy(source, setup);
+            else UpstreamPackage.CreateFile(setup, await UpstreamPackage.Apollo.Download());
             try
             {
                 using var locked = File.OpenRead(setup);

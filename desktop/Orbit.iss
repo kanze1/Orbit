@@ -1,7 +1,7 @@
 ﻿[Setup]
 AppId=io.kanzei.orbit
 AppName=Orbit
-AppVersion=0.1.4
+AppVersion=0.1.5
 AppPublisher=Kanzei
 UninstallDisplayIcon={app}\Orbit.exe
 DefaultDirName={autopf}\Orbit
@@ -26,12 +26,20 @@ RestartApplications=no
 
 [Files]
 Source: "..\.build\win\Orbit.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\.build\apollo\Apollo-0.4.6.exe"; DestDir: "{app}\Components"; Flags: ignoreversion
-Source: "..\.build\easytier-windows-x86_64\easytier-core.exe"; DestDir: "{app}\Components"; Flags: ignoreversion; Check: InstallNetworkFiles
-Source: "..\.build\easytier-windows-x86_64\easytier-cli.exe"; DestDir: "{app}\Components"; Flags: ignoreversion; Check: InstallNetworkFiles
-Source: "..\.build\easytier-windows-x86_64\wintun.dll"; DestDir: "{app}\Components"; Flags: ignoreversion; Check: InstallNetworkFiles
-Source: "..\notices\*"; DestDir: "{app}\Notices"; Flags: ignoreversion
+Source: "..\LICENSE"; DestDir: "{app}\Notices"; DestName: "Orbit-GPL-3.0.txt"; Flags: ignoreversion
+Source: "..\notices\Windows-*"; DestDir: "{app}\Notices"; Flags: ignoreversion
+Source: "..\notices\dotnet-*"; DestDir: "{app}\Notices"; Flags: ignoreversion
+Source: "..\notices\QRCoder-MIT.txt"; DestDir: "{app}\Notices"; Flags: ignoreversion
+Source: "..\notices\Wintun.txt"; DestDir: "{app}\Notices"; Flags: ignoreversion
+Source: "..\notices\EasyTier-LGPL3.txt"; DestDir: "{app}\Notices"; Flags: ignoreversion
+Source: "..\notices\Apollo-GPL3.txt"; DestDir: "{app}\Notices"; Flags: ignoreversion
 Source: "Engine\README.md"; DestDir: "{app}\Notices"; DestName: "Apollo-Setup.md"; Flags: ignoreversion
+
+[UninstallDelete]
+Type: files; Name: "{app}\Components\easytier-core.exe"
+Type: files; Name: "{app}\Components\easytier-cli.exe"
+Type: files; Name: "{app}\Components\wintun.dll"
+Type: dirifempty; Name: "{app}\Components"
 
 [Icons]
 Name: "{autoprograms}\Orbit"; Filename: "{app}\Orbit.exe"
@@ -46,7 +54,7 @@ Filename: "{app}\Orbit.exe"; Description: "打开 Orbit"; Flags: nowait postinst
 [Messages]
 SetupWindowTitle=安装 %1
 WizardReady=安装 Orbit
-ReadyLabel1=Orbit 将安装到这台电脑。首次打开后，可选择安装串流引擎和启用异地直连。
+ReadyLabel1=Orbit 将安装到这台电脑。串流引擎和异地直连组件在首次启用时从 GitHub 下载。开源许可在安装目录的 Notices 文件夹中。
 ReadyLabel2a=点击「安装」继续。
 ButtonInstall=安装(&I)
 ButtonCancel=取消
@@ -61,11 +69,6 @@ const
 
 var
   UpgradeDirect, RecoveryPaused, RecoveryRestoreFailed: Boolean;
-
-function InstallNetworkFiles(): Boolean;
-begin
-  Result := not UpgradeDirect;
-end;
 
 function SameComponent(Name, Digest: String): Boolean;
 var

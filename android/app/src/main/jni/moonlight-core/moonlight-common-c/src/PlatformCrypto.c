@@ -68,6 +68,15 @@ bool PltEncryptMessage(PPLT_CRYPTO_CONTEXT ctx, int algorithm, int flags,
             return false;
         }
 
+        // Orbit 2026-12-22: Mbed TLS requires explicit CBC padding. Legacy
+        // input packets supply their own block padding and chain the IV.
+        if (cipherMode == MBEDTLS_MODE_CBC) {
+            if (mbedtls_cipher_set_padding_mode(&ctx->ctx, MBEDTLS_PADDING_NONE) != 0) {
+                return false;
+            }
+            flags |= CIPHER_FLAG_RESET_IV;
+        }
+
         ctx->initialized = true;
     }
 
@@ -265,6 +274,12 @@ bool PltDecryptMessage(PPLT_CRYPTO_CONTEXT ctx, int algorithm, int flags,
         }
 
         if (mbedtls_cipher_setkey(&ctx->ctx, key, keyLength * 8, MBEDTLS_DECRYPT) != 0) {
+            return false;
+        }
+
+        // Orbit 2026-12-22: Moonlight audio packets use PKCS#7 padding.
+        if (cipherMode == MBEDTLS_MODE_CBC &&
+            mbedtls_cipher_set_padding_mode(&ctx->ctx, MBEDTLS_PADDING_PKCS7) != 0) {
             return false;
         }
 

@@ -9,7 +9,7 @@
     <SelfContained>true</SelfContained>
     <RootNamespace>Orbit</RootNamespace>
     <ApplicationIcon>orbit.ico</ApplicationIcon>
-    <Version>0.1.4</Version>
+    <Version>0.1.5</Version>
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>

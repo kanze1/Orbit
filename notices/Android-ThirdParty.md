@@ -1,6 +1,6 @@
 # Orbit Android 第三方声明
 
-本页收录 OpenSSL 1.1.1q 与 Opus 1.5.2 的上游许可全文，以及 Orbit 源码、Artemis 归档、Android NDK 和 APK 中的声明。下列 SHA-256 按上游原文件的字节计算。组件来源与 APK 分发前仍需核对的材料见 [Android 上游署名与发布核对表](Android.md)。
+本页收录 Mbed TLS 3.6.8 采用的 Apache License 2.0、Opus 1.6.1 的上游许可，以及 Orbit 源码、Android NDK 和 APK 中的声明。下列 SHA-256 按上游原文件的字节计算。组件来源见 [Android 上游署名](Android.md)。
 
 ## ENet
 
@@ -111,143 +111,25 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 */
 ```
 
-## OpenSSL 1.1.1q
+## Mbed TLS 3.6.8
 
-[openssl/openssl · OpenSSL_1_1_1q · LICENSE](https://raw.githubusercontent.com/openssl/openssl/OpenSSL_1_1_1q/LICENSE)
+Copyright The Mbed TLS Contributors
 
-SHA-256 `c32913b33252e71190af2066f08115c69bc9fddadf3bf29296e20c835389841c`
+Orbit 在 Moonlight 串流库中使用上游支持的 Mbed TLS 后端。按上游的 [双许可声明](https://github.com/Mbed-TLS/mbedtls/blob/mbedtls-3.6.8/LICENSE)，本发行版选择 [Apache License 2.0](#apache-license-20)。Mbed TLS 源码保持原样。
 
-```text
+[完整发布源码](https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.8/mbedtls-3.6.8.tar.bz2) · [构建脚本](../scripts/prepare-native.ps1)
 
-  LICENSE ISSUES
-  ==============
+上游 LICENSE 文件的 SHA-256 为 `9b405ef4c89342f5eae1dd828882f931747f71001cfba7d114801039b52ad09b`。
 
-  The OpenSSL toolkit stays under a double license, i.e. both the conditions of
-  the OpenSSL License and the original SSLeay license apply to the toolkit.
-  See below for the actual license texts.
+[Project Everest](https://github.com/Mbed-TLS/mbedtls/tree/mbedtls-3.6.8/3rdparty/everest) · Copyright (c) INRIA and Microsoft Corporation. All rights reserved. Licensed under the Apache 2.0 License.
 
-  OpenSSL License
-  ---------------
+[p256-m](https://github.com/Mbed-TLS/mbedtls/tree/mbedtls-3.6.8/3rdparty/p256-m) · Copyright The Mbed TLS Contributors. Licensed under the Apache 2.0 License.
 
-/* ====================================================================
- * Copyright (c) 1998-2019 The OpenSSL Project.  All rights reserved.
- *
- * Redistribution and use in source and binary forms, with or without
- * modification, are permitted provided that the following conditions
- * are met:
- *
- * 1. Redistributions of source code must retain the above copyright
- *    notice, this list of conditions and the following disclaimer.
- *
- * 2. Redistributions in binary form must reproduce the above copyright
- *    notice, this list of conditions and the following disclaimer in
- *    the documentation and/or other materials provided with the
- *    distribution.
- *
- * 3. All advertising materials mentioning features or use of this
- *    software must display the following acknowledgment:
- *    "This product includes software developed by the OpenSSL Project
- *    for use in the OpenSSL Toolkit. (http://www.openssl.org/)"
- *
- * 4. The names "OpenSSL Toolkit" and "OpenSSL Project" must not be used to
- *    endorse or promote products derived from this software without
- *    prior written permission. For written permission, please contact
- *    openssl-core@openssl.org.
- *
- * 5. Products derived from this software may not be called "OpenSSL"
- *    nor may "OpenSSL" appear in their names without prior written
- *    permission of the OpenSSL Project.
- *
- * 6. Redistributions of any form whatsoever must retain the following
- *    acknowledgment:
- *    "This product includes software developed by the OpenSSL Project
- *    for use in the OpenSSL Toolkit (http://www.openssl.org/)"
- *
- * THIS SOFTWARE IS PROVIDED BY THE OpenSSL PROJECT ``AS IS'' AND ANY
- * EXPRESSED OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
- * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
- * PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL THE OpenSSL PROJECT OR
- * ITS CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
- * SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
- * NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
- * LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
- * HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT,
- * STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
- * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED
- * OF THE POSSIBILITY OF SUCH DAMAGE.
- * ====================================================================
- *
- * This product includes cryptographic software written by Eric Young
- * (eay@cryptsoft.com).  This product includes software written by Tim
- * Hudson (tjh@cryptsoft.com).
- *
- */
+## Opus 1.6.1
 
- Original SSLeay License
- -----------------------
+[完整发布源码](https://downloads.xiph.org/releases/opus/opus-1.6.1.tar.gz) · [构建脚本](../scripts/prepare-native.ps1)
 
-/* Copyright (C) 1995-1998 Eric Young (eay@cryptsoft.com)
- * All rights reserved.
- *
- * This package is an SSL implementation written
- * by Eric Young (eay@cryptsoft.com).
- * The implementation was written so as to conform with Netscapes SSL.
- *
- * This library is free for commercial and non-commercial use as long as
- * the following conditions are aheared to.  The following conditions
- * apply to all code found in this distribution, be it the RC4, RSA,
- * lhash, DES, etc., code; not just the SSL code.  The SSL documentation
- * included with this distribution is covered by the same copyright terms
- * except that the holder is Tim Hudson (tjh@cryptsoft.com).
- *
- * Copyright remains Eric Young's, and as such any Copyright notices in
- * the code are not to be removed.
- * If this package is used in a product, Eric Young should be given attribution
- * as the author of the parts of the library used.
- * This can be in the form of a textual message at program startup or
- * in documentation (online or textual) provided with the package.
- *
- * Redistribution and use in source and binary forms, with or without
- * modification, are permitted provided that the following conditions
- * are met:
- * 1. Redistributions of source code must retain the copyright
- *    notice, this list of conditions and the following disclaimer.
- * 2. Redistributions in binary form must reproduce the above copyright
- *    notice, this list of conditions and the following disclaimer in the
- *    documentation and/or other materials provided with the distribution.
- * 3. All advertising materials mentioning features or use of this software
- *    must display the following acknowledgement:
- *    "This product includes cryptographic software written by
- *     Eric Young (eay@cryptsoft.com)"
- *    The word 'cryptographic' can be left out if the rouines from the library
- *    being used are not cryptographic related :-).
- * 4. If you include any Windows specific code (or a derivative thereof) from
- *    the apps directory (application code) you must include an acknowledgement:
- *    "This product includes software written by Tim Hudson (tjh@cryptsoft.com)"
- *
- * THIS SOFTWARE IS PROVIDED BY ERIC YOUNG ``AS IS'' AND
- * ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
- * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
- * ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHOR OR CONTRIBUTORS BE LIABLE
- * FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
- * DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
- * OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
- * HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
- * LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
- * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
- * SUCH DAMAGE.
- *
- * The licence and distribution terms for any publically available version or
- * derivative of this code cannot be changed.  i.e. this code cannot simply be
- * copied and put under another distribution licence
- * [including the GNU Public Licence.]
- */
-
-```
-
-## Opus 1.5.2
-
-[xiph/opus · v1.5.2 · COPYING](https://raw.githubusercontent.com/xiph/opus/v1.5.2/COPYING)
+[xiph/opus · v1.6.1 · COPYING](https://raw.githubusercontent.com/xiph/opus/v1.6.1/COPYING)
 
 SHA-256 `01e1167d54a096d123cf6dfbbeb19587278845c6481d2d66d545669846079551`
 
@@ -300,7 +182,7 @@ https://datatracker.ietf.org/ipr/1526/
 
 ## Opus headers 1
 
-[`opus.h`](https://github.com/ClassicOldSong/moonlight-android/blob/4de0227fb6ae5c9ad9f7cc486aed7c3571f5f62f/app/src/main/jni/moonlight-core/libopus/include/opus.h) · [`opus_defines.h`](https://github.com/ClassicOldSong/moonlight-android/blob/4de0227fb6ae5c9ad9f7cc486aed7c3571f5f62f/app/src/main/jni/moonlight-core/libopus/include/opus_defines.h)
+[`opus.h`](https://github.com/xiph/opus/blob/v1.6.1/include/opus.h) · [`opus_defines.h`](https://github.com/xiph/opus/blob/v1.6.1/include/opus_defines.h)
 
 ```text
 /* Copyright (c) 2010-2011 Xiph.Org Foundation, Skype Limited
@@ -333,7 +215,7 @@ https://datatracker.ietf.org/ipr/1526/
 
 ## Opus headers 2
 
-[`opus_multistream.h`](https://github.com/ClassicOldSong/moonlight-android/blob/4de0227fb6ae5c9ad9f7cc486aed7c3571f5f62f/app/src/main/jni/moonlight-core/libopus/include/opus_multistream.h)
+[`opus_multistream.h`](https://github.com/xiph/opus/blob/v1.6.1/include/opus_multistream.h)
 
 ```text
 /* Copyright (c) 2011 Xiph.Org Foundation
@@ -366,7 +248,7 @@ https://datatracker.ietf.org/ipr/1526/
 
 ## Opus headers 3
 
-[`opus_projection.h`](https://github.com/ClassicOldSong/moonlight-android/blob/4de0227fb6ae5c9ad9f7cc486aed7c3571f5f62f/app/src/main/jni/moonlight-core/libopus/include/opus_projection.h)
+[`opus_projection.h`](https://github.com/xiph/opus/blob/v1.6.1/include/opus_projection.h)
 
 ```text
 /* Copyright (c) 2017 Google Inc.
@@ -399,11 +281,46 @@ https://datatracker.ietf.org/ipr/1526/
 
 ## Opus headers 4
 
-[`opus_types.h`](https://github.com/ClassicOldSong/moonlight-android/blob/4de0227fb6ae5c9ad9f7cc486aed7c3571f5f62f/app/src/main/jni/moonlight-core/libopus/include/opus_types.h)
+[`opus_types.h`](https://github.com/xiph/opus/blob/v1.6.1/include/opus_types.h)
 
 ```text
 /* (C) COPYRIGHT 1994-2002 Xiph.Org Foundation */
 /* Modified by Jean-Marc Valin */
+/*
+   Redistribution and use in source and binary forms, with or without
+   modification, are permitted provided that the following conditions
+   are met:
+
+   - Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+
+   - Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+   THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+   ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+   LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+   A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER
+   OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+   EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+   PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+   PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+   LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+   NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+   SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+*/
+```
+
+## Opus headers 5
+
+[`opus_custom.h`](https://github.com/xiph/opus/blob/v1.6.1/include/opus_custom.h)
+
+```text
+/* Copyright (c) 2007-2008 CSIRO
+   Copyright (c) 2007-2009 Xiph.Org Foundation
+   Copyright (c) 2008-2012 Gregory Maxwell
+   Written by Jean-Marc Valin and Gregory Maxwell */
 /*
    Redistribution and use in source and binary forms, with or without
    modification, are permitted provided that the following conditions

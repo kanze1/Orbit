@@ -1,6 +1,6 @@
 #requires -Version 7.4
 [CmdletBinding()]
-param()
+param([switch]$UseLocalEasyTier)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $root = Split-Path -Parent $PSScriptRoot
@@ -15,12 +15,34 @@ try {
     $signer = (Resolve-Path "$tools\apksigner.bat").Path
     & "$PSScriptRoot\prepare-native.ps1"
     # Run Cargo in its own process to keep Android toolchain env vars local.
-    & pwsh.exe -NoProfile -File "$PSScriptRoot\build-network.ps1"
+    & pwsh.exe -NoProfile -File "$PSScriptRoot\build-network.ps1" -UseLocalEasyTier:$UseLocalEasyTier
     & .\gradlew.bat :app:assembleNonRoot_gameRelease --console=plain
     $apk = (Resolve-Path 'app\build\outputs\apk\nonRoot_game\release\app-nonRoot_game-release-unsigned.apk').Path
     & "$tools\zipalign.exe" -c -P 16 4 $apk
     $archive = [System.IO.Compression.ZipFile]::OpenRead($apk)
     try {
+        $notices = @{'LICENSE' = "$root\LICENSE"}
+        $noticeRoot = "$root\notices"
+        foreach ($name in 'Android.md','Android-ThirdParty.md','EasyTier-LGPL3.txt',
+            'android-runtime/NOTICE.txt','rust-runtime/README.txt','rust-runtime/ThirdParty.txt') {
+            $notices[$name] = Join-Path $noticeRoot $name
+        }
+        foreach ($dir in 'android-runtime','rust-runtime') {
+            foreach ($file in Get-ChildItem -LiteralPath "$noticeRoot\$dir" -File -Recurse) {
+                $name = [IO.Path]::GetRelativePath($noticeRoot, $file.FullName).Replace('\','/')
+                $notices[$name] = $file.FullName
+            }
+        }
+        foreach ($name in $notices.Keys) {
+            $entry = $archive.GetEntry("assets/licenses/$name")
+            if (!$entry.Length) { throw "Missing Android notice: $name" }
+            $content = $entry.Open()
+            try { $digest = (Get-FileHash -InputStream $content -Algorithm SHA256).Hash }
+            finally { $content.Dispose() }
+            if ($digest -ne (Get-FileHash -LiteralPath $notices[$name]).Hash) {
+                throw "Packaged notice differs from source: $name"
+            }
+        }
         foreach ($abi in 'arm64-v8a','x86_64') {
             foreach ($lib in 'libmoonlight-core.so','liborbit_net.so') {
                 $entry = $archive.GetEntry("lib/$abi/$lib")

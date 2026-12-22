@@ -1,5 +1,35 @@
 apply plugin: 'com.android.application'
 
+// Keep the complete license texts with the installed app, even offline.
+abstract class StageOrbitNotices extends DefaultTask {
+    @InputFile @PathSensitive(PathSensitivity.NONE)
+    abstract RegularFileProperty getLicenseFile()
+    @InputDirectory @PathSensitive(PathSensitivity.RELATIVE)
+    abstract DirectoryProperty getNotices()
+    @OutputDirectory abstract DirectoryProperty getOutputDirectory()
+    @javax.inject.Inject abstract FileSystemOperations getFiles()
+
+    @TaskAction void stage() {
+        files.sync {
+            into(outputDirectory)
+            into('licenses') {
+                from(licenseFile)
+                from(notices) {
+                    include 'Android*.md', 'EasyTier-LGPL3.txt', 'android-runtime/**', 'rust-runtime/**'
+                }
+            }
+        }
+    }
+}
+
+androidComponents.onVariants(androidComponents.selector().all()) { variant ->
+    def stageTask = tasks.register("stage${variant.name.capitalize()}OrbitNotices", StageOrbitNotices) {
+        licenseFile.set(layout.projectDirectory.file('../../LICENSE'))
+        notices.set(layout.projectDirectory.dir('../../notices'))
+    }
+    variant.sources.assets.addGeneratedSourceDirectory(stageTask, { it.outputDirectory })
+}
+
 android {
     ndkVersion "28.2.13676358"
     buildToolsVersion "36.0.0"
@@ -12,8 +42,8 @@ android {
         minSdk 24
         targetSdk 34
 
-        versionName "0.1.4"
-        versionCode = 5
+        versionName "0.1.5"
+        versionCode = 6
 
         resValue "string", "app_label", "Orbit"
         resValue "string", "app_label_root", "Orbit (Root)"

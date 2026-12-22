@@ -1,0 +1,13 @@
+gradle.projectsEvaluated {
+    def app = gradle.rootProject.findProject(':app')
+    app.tasks.register('orbitRuntimeLicenses') {
+        doLast {
+            def cfg = app.configurations.getByName('nonRoot_gameReleaseRuntimeClasspath')
+            def rows = cfg.resolvedConfiguration.resolvedArtifacts.collect { artifact ->
+                [coordinate: artifact.moduleVersion.id.toString(), path: artifact.file.canonicalPath]
+            }
+            def json = groovy.json.JsonOutput.toJson(rows.sort {it.coordinate})
+            new File(System.getProperty('orbit.deps')).setText(json, 'UTF-8')
+        }
+    }
+}

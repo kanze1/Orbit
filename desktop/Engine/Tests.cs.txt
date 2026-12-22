@@ -280,7 +280,7 @@ if (args.Length == 2)
 {
     using var image = File.OpenRead(args[1]);
     ApolloSetup.VerifyInstaller(image);
-    Check(true, "bundled release hash");
+    Check(true, "pinned upstream release hash");
     ApolloSetup.CheckForConflicts();
     new ApolloFirewall().CheckPolicy();
     Check(true, "read-only host preflight");

@@ -22,7 +22,7 @@ try {
     $iscc="$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
     if(!(Test-Path $iscc)){ $iscc=(Get-Command ISCC.exe).Source }
     & $sdk restore desktop/Orbit.csproj --locked-mode
-    & $sdk publish desktop/Orbit.csproj --no-restore -c Release -o .build/win
-    & $iscc /Qp desktop/Orbit.iss
+    & $sdk publish desktop/Orbit.csproj --no-restore -c Release -o .build/win -p:DebugType=None -p:DebugSymbols=false
+    & $iscc /Q desktop/Orbit.iss
     Get-FileHash dist/Orbit-Windows-Setup.exe
 } finally {Pop-Location}

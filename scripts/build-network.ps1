@@ -1,13 +1,25 @@
-param([string[]]$Target=@("aarch64-linux-android","x86_64-linux-android"))
+param(
+    [string[]]$Target=@("aarch64-linux-android","x86_64-linux-android"),
+    [switch]$UseLocalEasyTier
+)
 $ErrorActionPreference="Stop"
 $PSNativeCommandUseErrorActionPreference=$true
 $root=Split-Path $PSScriptRoot
 Set-Location $root
 New-Item -ItemType Directory -Force -Path .build | Out-Null
-if (!(Test-Path .build/easytier-src)) {
-    git clone --depth 1 --branch v2.6.4 https://github.com/EasyTier/EasyTier.git .build/easytier-src
+if ($UseLocalEasyTier) {
+    if (!(Test-Path -LiteralPath .build/easytier-src/easytier/Cargo.toml -PathType Leaf)) {
+        throw 'Restore EasyTier with scripts/collect-rust-notices.py --restore Orbit-Rust-Rebuild.zip first.'
+    }
+} else {
+    if (!(Test-Path .build/easytier-src)) {
+        git clone --depth 1 --branch v2.6.4 https://github.com/EasyTier/EasyTier.git .build/easytier-src
+    }
+    if (!(Test-Path -LiteralPath .build/easytier-src/.git) -or
+        (git -C .build/easytier-src rev-parse HEAD) -ne '8428a89d2dabc94c97d370ec607c6ca142473626') {
+        throw 'Unexpected EasyTier source version. Use -UseLocalEasyTier only for a trusted local source tree.'
+    }
 }
-if ((git -C .build/easytier-src rev-parse HEAD) -ne '8428a89d2dabc94c97d370ec607c6ca142473626') { throw 'Unexpected EasyTier source version' }
 $env:PROTOC="$root\.build\protoc\bin\protoc.exe"
 if (!(Test-Path $env:PROTOC)) {
     curl.exe -fsSL https://github.com/protocolbuffers/protobuf/releases/download/v33.2/protoc-33.2-win64.zip -o .build/protoc.zip

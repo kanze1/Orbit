@@ -36,9 +36,9 @@ jobs:
           java-version: '21'
       - name: Install project SDK components
         run: |
-          & "$env:ANDROID_HOME\cmdline-tools\latest\bin\sdkmanager.bat" --install "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358"
+          & "$env:ANDROID_HOME\cmdline-tools\latest\bin\sdkmanager.bat" --install "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
       - name: Restore native dependencies
         run: .\scripts\prepare-native.ps1
-      - name: Run Android unit tests
+      - name: Test Android client and merge release notices
         working-directory: android
-        run: .\gradlew.bat :app:testNonRoot_gameDebugUnitTest --no-daemon --console=plain
+        run: .\gradlew.bat :app:testNonRoot_gameDebugUnitTest :app:mergeNonRoot_gameReleaseAssets --no-daemon --console=plain

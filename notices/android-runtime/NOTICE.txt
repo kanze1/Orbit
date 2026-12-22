@@ -1,0 +1,130 @@
+Orbit Android · Java / Kotlin 与应用资源
+Android runtime licenses and source information
+
+本目录列出发布构建解析的直接和传递依赖。优化器可能移除未使用的部分。
+各组件由其作者保留版权，许可原文与对应声明均在本目录。
+可在发布页下载 Orbit-Android-Java-sources.zip 获取上游源文件及 Maven 元数据。
+https://github.com/kanze1/Orbit/releases
+
+应用资源源自 Moonlight Android 和 Artemis，Orbit 修改了界面、图标和交互。
+其 GPLv3 许可见上级目录的 LICENSE，原始资源和修改随应用源码发布。
+https://github.com/moonlight-stream/moonlight-android
+https://github.com/ClassicOldSong/moonlight-android/tree/4de0227fb6ae5c9ad9f7cc486aed7c3571f5f62f
+
+The inventory covers the resolved release classpath before shrinking. See
+DEPENDENCIES.json for artifact SHA-256 digests, upstream source URLs and hashes.
+Orbit-Android-Java-sources.zip accompanies the application source on the release page.
+
+Apache-2.0
+  Apache-2.0.txt applies to entries marked Apache-2.0 below. These include
+  AndroidX and Android Open Source Project code, Google Material Components
+  and icons, JetBrains Kotlin libraries, Square OkHttp and Okio, JmDNS,
+  ZXing and JourneyApps ZXing Android Embedded (including zxing_beep.ogg).
+  Retained upstream notices are in Commons-Lang-NOTICE.txt,
+  Commons-Text-NOTICE.txt and ZXing-NOTICE.txt.
+
+MIT and BSD
+  Bouncy Castle libraries — BouncyCastle-MIT.txt
+  SearchPreference — SearchPreference-MIT.txt
+  ShieldControllerExtensions — ShieldControllerExtensions-MIT.txt
+  SLF4J — SLF4J-MIT.txt
+  JCodec — JCodec-BSD-2-Clause.txt
+
+Public Suffix List · MPL-2.0
+  OkHttp 内置的公共后缀列表数据适用 MPL 2.0。对应源文件 public_suffix_list.dat
+  可在本目录直接查看，也随源码包一同提供。
+  OkHttp includes data compiled from the Public Suffix List. The matching
+  unmodified source is supplied here as public_suffix_list.dat under MPL 2.0.
+  See MPL-2.0.txt and OkHttp-PSL-NOTICE.txt. The source is also available at
+  https://github.com/square/okhttp/blob/parent-4.12.0/okhttp/src/test/resources/okhttp3/internal/publicsuffix/public_suffix_list.dat
+
+Input event constants
+  KeyMapper references Linux UAPI input-event-codes.h.
+  Copyright (c) 1999-2002 Vojtech Pavlik
+  Copyright (c) 2015 Hans de Goede <hdegoede@redhat.com>
+  GPL-2.0-only WITH Linux-syscall-note
+  See Linux-GPL-2.0.txt and Linux-syscall-note.txt.
+
+依赖及版本 / Resolved group, artifact and version
+androidx.activity:activity-ktx:1.8.0  Apache-2.0
+androidx.activity:activity:1.8.0  Apache-2.0
+androidx.annotation:annotation-experimental:1.4.0  Apache-2.0
+androidx.annotation:annotation-jvm:1.9.1  Apache-2.0
+androidx.appcompat:appcompat-resources:1.7.1  Apache-2.0
+androidx.appcompat:appcompat:1.7.1  Apache-2.0
+androidx.arch.core:core-common:2.2.0  Apache-2.0
+androidx.arch.core:core-runtime:2.2.0  Apache-2.0
+androidx.cardview:cardview:1.0.0  Apache-2.0
+androidx.collection:collection-jvm:1.4.2  Apache-2.0
+androidx.collection:collection-ktx:1.4.2  Apache-2.0
+androidx.concurrent:concurrent-futures:1.1.0  Apache-2.0
+androidx.constraintlayout:constraintlayout-solver:2.0.1  Apache-2.0
+androidx.constraintlayout:constraintlayout:2.0.1  Apache-2.0
+androidx.coordinatorlayout:coordinatorlayout:1.1.0  Apache-2.0
+androidx.core:core-ktx:1.13.0  Apache-2.0
+androidx.core:core:1.13.0  Apache-2.0
+androidx.cursoradapter:cursoradapter:1.0.0  Apache-2.0
+androidx.customview:customview-poolingcontainer:1.0.0  Apache-2.0
+androidx.customview:customview:1.1.0  Apache-2.0
+androidx.documentfile:documentfile:1.0.0  Apache-2.0
+androidx.drawerlayout:drawerlayout:1.1.1  Apache-2.0
+androidx.dynamicanimation:dynamicanimation:1.0.0  Apache-2.0
+androidx.emoji2:emoji2-views-helper:1.3.0  Apache-2.0
+androidx.emoji2:emoji2:1.3.0  Apache-2.0
+androidx.fragment:fragment-ktx:1.3.6  Apache-2.0
+androidx.fragment:fragment:1.5.4  Apache-2.0
+androidx.interpolator:interpolator:1.0.0  Apache-2.0
+androidx.legacy:legacy-support-core-utils:1.0.0  Apache-2.0
+androidx.lifecycle:lifecycle-common:2.6.2  Apache-2.0
+androidx.lifecycle:lifecycle-livedata-core-ktx:2.6.2  Apache-2.0
+androidx.lifecycle:lifecycle-livedata-core:2.6.2  Apache-2.0
+androidx.lifecycle:lifecycle-livedata:2.6.2  Apache-2.0
+androidx.lifecycle:lifecycle-process:2.6.2  Apache-2.0
+androidx.lifecycle:lifecycle-runtime-ktx:2.6.2  Apache-2.0
+androidx.lifecycle:lifecycle-runtime:2.6.2  Apache-2.0
+androidx.lifecycle:lifecycle-viewmodel-ktx:2.6.2  Apache-2.0
+androidx.lifecycle:lifecycle-viewmodel-savedstate:2.6.2  Apache-2.0
+androidx.lifecycle:lifecycle-viewmodel:2.6.2  Apache-2.0
+androidx.loader:loader:1.0.0  Apache-2.0
+androidx.localbroadcastmanager:localbroadcastmanager:1.0.0  Apache-2.0
+androidx.preference:preference:1.2.1  Apache-2.0
+androidx.print:print:1.0.0  Apache-2.0
+androidx.profileinstaller:profileinstaller:1.3.1  Apache-2.0
+androidx.recyclerview:recyclerview:1.4.0  Apache-2.0
+androidx.resourceinspection:resourceinspection-annotation:1.0.1  Apache-2.0
+androidx.savedstate:savedstate-ktx:1.2.1  Apache-2.0
+androidx.savedstate:savedstate:1.2.1  Apache-2.0
+androidx.slidingpanelayout:slidingpanelayout:1.2.0  Apache-2.0
+androidx.startup:startup-runtime:1.1.1  Apache-2.0
+androidx.tracing:tracing:1.0.0  Apache-2.0
+androidx.transition:transition:1.5.0  Apache-2.0
+androidx.vectordrawable:vectordrawable-animated:1.1.0  Apache-2.0
+androidx.vectordrawable:vectordrawable:1.1.0  Apache-2.0
+androidx.versionedparcelable:versionedparcelable:1.1.1  Apache-2.0
+androidx.viewpager2:viewpager2:1.1.0-beta02  Apache-2.0
+androidx.viewpager:viewpager:1.0.0  Apache-2.0
+androidx.window:window:1.0.0  Apache-2.0
+com.github.ByteHamster:SearchPreference:v2.5.1  MIT
+com.github.cgutman:ShieldControllerExtensions:1.0.1  MIT
+com.google.android.material:material:1.12.0  Apache-2.0
+com.google.code.gson:gson:2.13.1  Apache-2.0
+com.google.errorprone:error_prone_annotations:2.38.0  Apache-2.0
+com.google.guava:listenablefuture:1.0  Apache-2.0
+com.google.zxing:core:3.5.3  Apache-2.0
+com.journeyapps:zxing-android-embedded:4.3.0  Apache-2.0
+com.squareup.okhttp3:okhttp:4.12.0  Apache-2.0
+com.squareup.okio:okio-jvm:3.6.0  Apache-2.0
+org.apache.commons:commons-lang3:3.7  Apache-2.0
+org.apache.commons:commons-text:1.3  Apache-2.0
+org.bouncycastle:bcpkix-jdk18on:1.81  MIT
+org.bouncycastle:bcprov-jdk18on:1.81.1  MIT
+org.bouncycastle:bcutil-jdk18on:1.81.1  MIT
+org.jcodec:jcodec:0.2.5  BSD-2-Clause
+org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.9.10  Apache-2.0
+org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.9.10  Apache-2.0
+org.jetbrains.kotlin:kotlin-stdlib:1.9.24  Apache-2.0
+org.jetbrains.kotlinx:kotlinx-coroutines-android:1.6.4  Apache-2.0
+org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.6.4  Apache-2.0
+org.jetbrains:annotations:13.0  Apache-2.0
+org.jmdns:jmdns:3.6.1  Apache-2.0
+org.slf4j:slf4j-api:2.0.7  MIT

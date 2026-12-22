@@ -20,6 +20,28 @@ class Checks
     [STAThread]
     static void Main(string[] args)
     {
+        try
+        {
+            DirectNetwork.ExtractComponents(new byte[32], Path.Combine(".build", "bad-package"));
+            throw new Exception("accepted invalid upstream payload");
+        }
+        catch (InvalidDataException) { Assert(!Directory.Exists(".build/bad-package"), "reject wrong archive before writing"); }
+        if (args is ["--packages"])
+        {
+            var host = UpstreamPackage.Apollo.Download().GetAwaiter().GetResult();
+            ApolloSetup.VerifyInstaller(new MemoryStream(host));
+            Assert(true, "download and verify original Apollo installer without executing it");
+            var network = UpstreamPackage.EasyTier.Download().GetAwaiter().GetResult();
+            var output = Path.Combine(".build", "components-test-" + Guid.NewGuid().ToString("N"));
+            DirectNetwork.ExtractComponents(network, output);
+            Assert(Directory.GetFiles(output).Length == 3 &&
+                File.Exists(Path.Combine(output, "wintun.dll")) &&
+                File.Exists(Path.Combine(output, "easytier-core.exe")) &&
+                File.Exists(Path.Combine(output, "easytier-cli.exe")), "fetch and extract only verified EasyTier components");
+            foreach (var path in Directory.GetFiles(output)) File.Delete(path);
+            Directory.Delete(output);
+            return;
+        }
         string fixture = new string('C', 64);
         var config = DirectNetwork.Render(fixture);
         Assert(DirectNetwork.ReadSecret(config) == fixture, "identical invite and service credentials");

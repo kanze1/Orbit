@@ -4,7 +4,7 @@
 
 ## 安装边界
 
-首次安装需要用户在 Orbit 确认并通过 UAC。检测到已有 Apollo、Sunshine、SudoVDA 或相同程序的入站规则时停止自动安装。已有 Apollo 服务可直接使用管理员账户登录，原有主机的防火墙、网络及编码设置不会被修改。
+首次安装需要用户在 Orbit 确认并通过 UAC。Windows 安装包不带 Apollo 或驱动，首次启用时从上述 GitHub 发布页下载并校验原始文件。检测到已有 Apollo、Sunshine、SudoVDA 或相同程序的入站规则时停止自动安装。已有 Apollo 服务可直接使用管理员账户登录，原有主机的防火墙、网络及编码设置不会被修改。
 
 上游 [NSIS 安装流程](https://github.com/ClassicOldSong/Apollo/blob/v0.4.6/cmake/packaging/windows_nsis.cmake) 会写入系统 PATH、安装并启动 ApolloService、安装 SudoVDA，以及按需要安装 ViGEmBus 虚拟手柄驱动。其 [驱动脚本](https://github.com/ClassicOldSong/Apollo/blob/v0.4.6/src_assets/windows/drivers/sudovda/install.bat) 会把 SudoVDA 证书加入系统 Root 与 TrustedPublisher 证书存储。安装、驱动或证书变更不会由关闭 Orbit 自动撤销。
 

@@ -1,1 +1,22 @@
-Static libraries were built from https://github.com/cgutman/moonlight-mobile-deps using AppVeyor CI 
+Orbit, 2026-12-22
+
+The Android build uses the existing USE_MBEDTLS backend in moonlight-common-c.
+Mbed TLS 3.6.8 (Apache-2.0 option) and Opus 1.6.1 (BSD-3-Clause) are built
+from unmodified release archives for arm64-v8a and x86_64. The older
+Artemis prebuilt OpenSSL and Opus libraries are not used.
+
+Run scripts/prepare-native.ps1 from the repository root with PowerShell 7.4
+or later on Windows. Install CMake 3.22.1 and NDK 28.2.13676358 using
+Android SDK Manager. The script downloads the following archives, verifies
+their SHA-256 hashes and builds the static libraries using the NDK toolchain.
+To reuse release sources without downloading them, put both archives in
+.build/oss-native/ before running the script.
+
+https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.8/mbedtls-3.6.8.tar.bz2
+https://downloads.xiph.org/releases/opus/opus-1.6.1.tar.gz
+
+The source archive names and hashes are pinned in scripts/prepare-native.ps1.
+To build from locally modified versions, create replacement archives with the
+same top-level directories and update the corresponding hashes in your local
+copy of that script. Then follow android/ORBIT.md to rebuild and sign the APK.
+See notices/Android-ThirdParty.md for attribution and licenses.

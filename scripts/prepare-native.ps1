@@ -1,44 +1,54 @@
 #requires -Version 7.4
-# Restore the exact headers and archives used by the pinned Artemis release.
+# Build the Moonlight audio and crypto backends from public release sources.
+# Source archives can also be placed in .build/oss-native before an offline build.
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $root = Split-Path -Parent $PSScriptRoot
-$module = 'app/src/main/jni/moonlight-core'
-$destination = Join-Path $root "android/$module"
-$revision = '4de0227fb6ae5c9ad9f7cc486aed7c3571f5f62f'
-$digest = '8A92719A1D88100A6579473F26132043117903EEAC4271165FD7D28C3297F507'
-$cache = New-Item -Force -ItemType Directory -Path "$root/.build/android"
-$archive = Join-Path $cache "artemis-$revision.zip"
-if (!(Test-Path -LiteralPath $archive)) {
-    curl.exe --fail --silent --show-error --location "https://codeload.github.com/ClassicOldSong/moonlight-android/zip/$revision" --output "$archive.download"
-    if ((Get-FileHash -LiteralPath "$archive.download").Hash -ne $digest) { throw 'Unexpected Artemis archive. Verify upstream before updating the pin.' }
-    Move-Item -LiteralPath "$archive.download" -Destination $archive
+$cache = (New-Item -ItemType Directory -Path "$root/.build/oss-native" -Force).FullName
+$sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { Join-Path $env:LOCALAPPDATA 'Android/Sdk' }
+$cmake = "$sdk/cmake/3.22.1/bin/cmake.exe"
+$ninja = "$sdk/cmake/3.22.1/bin/ninja.exe"
+$toolchain = "$sdk/ndk/28.2.13676358/build/cmake/android.toolchain.cmake"
+foreach ($file in $cmake, $ninja, $toolchain) {
+    if (!(Test-Path -LiteralPath $file)) { throw "Missing $file. Install Android SDK CMake 3.22.1 and NDK 28.2.13676358." }
 }
-if ((Get-FileHash -LiteralPath $archive).Hash -ne $digest) { throw 'Cached Artemis archive failed verification.' }
 
-$prefix = "moonlight-android-$revision/$module/"
-$zip = [IO.Compression.ZipFile]::OpenRead($archive)
-try {
-    foreach ($entry in $zip.Entries) {
-        if (!$entry.FullName.StartsWith($prefix, [StringComparison]::Ordinal)) { continue }
-        $rel = $entry.FullName.Substring($prefix.Length)
-        if ($rel -cnotmatch '^(libopus|openssl)/(Android\.mk|include/(openssl/)?[a-zA-Z0-9_]+\.[hH]|(arm64-v8a|x86_64)/lib(ssl|crypto|opus)\.a)$') { continue }
-        $file = Join-Path $destination $rel
-        if (!(Test-Path -LiteralPath $file)) {
-            New-Item -ItemType Directory -Force -Path (Split-Path $file) | Out-Null
-            [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $file)
+function Get-OrbitNativeSource([string]$Url, [string]$Sha256) {
+    $archive = Join-Path $cache ([IO.Path]::GetFileName($Url))
+    if (!(Test-Path -LiteralPath $archive)) {
+        curl.exe --fail --silent --show-error --location $Url --output "$archive.download"
+        if ((Get-FileHash -LiteralPath "$archive.download").Hash -ne $Sha256) {
+            throw "Invalid source archive for $Url"
         }
-        if ($rel.EndsWith('.a')) {
-            $stream = $entry.Open()
-            try { $same = (Get-FileHash -InputStream $stream).Hash -eq (Get-FileHash -LiteralPath $file).Hash }
-            finally { $stream.Dispose() }
-        } else {
-            # An existing developer checkout can use CRLF on Windows.
-            $reader = [IO.StreamReader]::new($entry.Open())
-            try { $same = $reader.ReadToEnd().ReplaceLineEndings() -ceq [IO.File]::ReadAllText($file).ReplaceLineEndings() }
-            finally { $reader.Dispose() }
-        }
-        if (!$same) { throw "Modified native dependency: $rel" }
+        Move-Item -LiteralPath "$archive.download" -Destination $archive
     }
+    if ((Get-FileHash -LiteralPath $archive).Hash -ne $Sha256) { throw "Invalid cached archive: $archive" }
+    $source = [IO.Path]::GetFileName($archive) -replace '\.tar\.(gz|bz2)$', ''
+    tar.exe -xf $archive -C $cache
+    return $source
 }
-finally { $zip.Dispose() }
+
+$mbedtls = Get-OrbitNativeSource 'https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.8/mbedtls-3.6.8.tar.bz2' 'BC54B818E87F49C0B3281DD85D24ADAEDE0E63B4E822E3FBD49C005A38B9595B'
+$opus = Get-OrbitNativeSource 'https://downloads.xiph.org/releases/opus/opus-1.6.1.tar.gz' '6FFCB593207BE92584DF15B32466ED64BBEC99109F007C82205F0194572411A1'
+
+function Build-OrbitNativeLibrary([string]$Abi, [string]$Source, [string]$Target, [string[]]$Options) {
+    $out = Join-Path $cache "$Abi/$Target"
+    $configure = @(
+        '-G', 'Ninja', "-DCMAKE_MAKE_PROGRAM=$ninja", "-DCMAKE_TOOLCHAIN_FILE=$toolchain",
+        "-DANDROID_ABI=$Abi", '-DANDROID_PLATFORM=android-24', '-DCMAKE_BUILD_TYPE=Release',
+        '-DCMAKE_POSITION_INDEPENDENT_CODE=ON', '-DBUILD_SHARED_LIBS=OFF',
+        "-DCMAKE_C_FLAGS=-ffile-prefix-map=$($cache.Replace('\','/'))=orbit-native",
+        '-S', "$cache/$Source", '-B', $out
+    )
+    & $cmake @configure @Options
+    & $cmake --build $out --target $Target --parallel ([Math]::Min(8, [Environment]::ProcessorCount))
+}
+
+foreach ($abi in 'arm64-v8a', 'x86_64') {
+    Build-OrbitNativeLibrary $abi $mbedtls 'mbedcrypto' @('-DENABLE_PROGRAMS=OFF', '-DENABLE_TESTING=OFF')
+    Build-OrbitNativeLibrary $abi $opus 'opus' @('-DOPUS_BUILD_TESTING=OFF', '-DOPUS_BUILD_PROGRAMS=OFF')
+}
+
+# Keep ndk-build paths relative. Neither host paths nor legacy Artemis .a files
+# are inputs to the Android application.
+@("ORBIT_MBEDTLS := $mbedtls", "ORBIT_OPUS := $opus") | Set-Content -LiteralPath "$cache/sources.mk" -Encoding ascii

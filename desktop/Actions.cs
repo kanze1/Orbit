@@ -10,12 +10,23 @@ namespace Orbit;
 
 public partial class MainWindow
 {
+    void Licenses(object sender, RoutedEventArgs args)
+    {
+        const string notice = "Orbit  © 2026 kanze1\n\n本程序按 GNU GPL 第 3 版分发，允许按许可修改和再分发，不提供担保。第三方组件保留各自许可。\n\n源码与构建说明\nhttps://github.com/kanze1/Orbit\n\n打开本机许可文件夹？";
+        if (MessageBox.Show(this, notice, "Orbit · 开源许可", MessageBoxButton.YesNo,
+            MessageBoxImage.Information) != MessageBoxResult.Yes) return;
+        var folder = Path.Combine(AppContext.BaseDirectory, "Notices");
+        if (!Directory.Exists(folder)) { Say("当前目录缺少安装包的 Notices 文件夹，请查看源码仓库。"); return; }
+        try { Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true })?.Dispose(); }
+        catch (System.ComponentModel.Win32Exception ex) { Say(ex.Message); }
+    }
+
     async void Act(object sender, RoutedEventArgs args) => await Run(async () =>
     {
         if (status.State == ApolloState.Offline && !ApolloSetup.Installed)
         {
-            if (!Confirm("安装 Apollo 0.4.6 并启用开机服务？\n\n随附的上游安装程序未签名，运行前会核对 SHA-256。它会安装 SudoVDA 虚拟显示驱动及其受信任根、发布者证书，运行虚拟手柄安装脚本，并修改 PATH 和防火墙。\n\nOrbit 将管理页限制到本机，串流仅允许私网来源。取消可保持现状。")) return;
-            Say("正在安装串流引擎，请完成 Windows 权限和驱动提示。");
+            if (!Confirm("安装 Apollo 0.4.6 并启用开机服务？\n\n首次使用将从 GitHub 的 ClassicOldSong/Apollo 下载约 17 MB。官方安装程序未签名，运行前会核对 SHA-256。它会安装 SudoVDA 虚拟显示驱动及其受信任根、发布者证书，运行虚拟手柄安装脚本，并修改 PATH 和防火墙。\n\nOrbit 将管理页限制到本机，串流仅允许私网来源。取消可保持现状。")) return;
+            Say("正在准备串流引擎，请完成 Windows 权限和驱动提示并等待下载校验。");
             await App.Elevated("--install-apollo");
             Say("引擎安装完成。若服务正在启动，请稍后刷新。");
         }
@@ -37,7 +48,8 @@ public partial class MainWindow
         }
         else if (status.State == ApolloState.Ready && direct && !DirectNetwork.Online)
         {
-            if (!Confirm("启用 Orbit Direct 自动启动服务及 Wintun 虚拟网卡？\n\n将连接公共发现节点 dreamlife.indevs.in 和 us01.225284.xyz，节点可见连接元数据。视频只走直连。专用网段为 10.126.126.0/24。重置密钥后需要重新扫码。")) return;
+            if (!Confirm("启用 Orbit Direct 自动启动服务及 Wintun 虚拟网卡？\n\n缺少组件时将从 GitHub 的 EasyTier/EasyTier 下载约 33 MB，校验后只提取服务程序、命令行工具和 Wintun。将连接公共发现节点 dreamlife.indevs.in 和 us01.225284.xyz，节点可见连接元数据。视频只走直连。专用网段为 10.126.126.0/24。重置密钥后需要重新扫码。")) return;
+            Say("正在准备直连组件，请等待下载和校验完成。");
             await App.Elevated("--enable-direct");
             Say("正在等待虚拟网卡就绪…");
             Say(await DirectNetwork.WaitForAddressAsync() ? "网卡已就绪，可以生成配对码。" : "服务已启动，尚未获得虚拟地址。请检查后台与电源。");
