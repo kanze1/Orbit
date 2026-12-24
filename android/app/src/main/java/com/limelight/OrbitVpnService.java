@@ -9,8 +9,11 @@ import android.net.NetworkCapabilities;
 import android.net.VpnService;
 import android.os.*;
 import android.system.OsConstants;
-import android.util.AtomicFile;
 import android.util.Log;
+import android.widget.Toast;
+
+import com.limelight.nvstream.http.ComputerDetails;
+import com.limelight.nvstream.http.PairingManager;
 import java.io.*;
 import java.lang.ref.WeakReference;
 import java.security.SecureRandom;
@@ -29,6 +32,7 @@ public final class OrbitVpnService extends VpnService {
     private static WeakReference<OrbitVpnService> instance = new WeakReference<>(null);
     private static volatile String active;
     private static volatile boolean reachable;
+    private static volatile String verifiedHost;
     private static volatile boolean failed;
     private ParcelFileDescriptor tunnel;
     private static native boolean openNetwork(String secret, int suffix, int fd, int mtu, String discoveryPeer);
@@ -94,30 +98,22 @@ public final class OrbitVpnService extends VpnService {
     }
 
     static boolean activeFor(String key) { return key.equals(active) && networkRunning(); }
+    static String currentNetwork() { return active; }
     static String localAddressFor(String key) {
         OrbitVpnService service = instance.get();
         return service != null && key != null && activeFor(key) ? "10.126.126." + service.suffix : null;
     }
     public static boolean isStarted() { return active != null && networkRunning(); }
     public static boolean isDirectReady() { return reachable && isStarted(); }
+    public static boolean isDirectReadyFor(String uuid) {
+        return uuid != null && uuid.equals(verifiedHost) && isDirectReady();
+    }
 
     // Called on the main thread after the tunnel and the Apollo endpoint both responded.
     static boolean markReachable(Context context, String key) {
         if (!activeFor(key)) return false;
-        // Preserve a previous working profile when another QR cannot connect.
-        if (!key.equals(saved(context))) {
-            AtomicFile profile = file(context);
-            FileOutputStream stream = null;
-            try {
-                stream = profile.startWrite();
-                new DataOutputStream(stream).writeUTF(key);
-                profile.finishWrite(stream);
-            } catch (IOException error) {
-                profile.failWrite(stream);
-                Log.w("Orbit", "Cannot save direct network", error);
-                android.widget.Toast.makeText(context, "本次已连通，未能保存直连网络", android.widget.Toast.LENGTH_LONG).show();
-            }
-        }
+        // A TCP response permits the identity check only. Never persist the QR
+        // secret or associate this route with a computer until TLS verifies it.
         reachable = true;
         OrbitVpnService service = instance.get();
         if (service != null) {
@@ -129,29 +125,43 @@ public final class OrbitVpnService extends VpnService {
         return true;
     }
 
-    private static AtomicFile file(Context c) {
-        return new AtomicFile(new File(c.getNoBackupFilesDir(), "direct-v1"));
+    // Only called with a pinned HTTPS response after checking the expected host ID.
+    static boolean saveVerified(Context context, String key, ComputerDetails details) {
+        if (!reachable || key == null || !activeFor(key) || details == null || details.serverCert == null ||
+                details.pairState != PairingManager.PairState.PAIRED || details.activeAddress == null ||
+                !HOST.equals(details.activeAddress.address)) return false;
+        try {
+            if (!OrbitDirectProfiles.get(context).bind(details.uuid, key)) return false;
+        } catch (IOException error) {
+            Toast.makeText(context, "本次已连通，未能保存这台电脑的直连网络", Toast.LENGTH_LONG).show();
+        }
+        verifiedHost = details.uuid;
+        return true;
     }
-    public static boolean hasProfile(Context c) { return file(c).getBaseFile().exists(); }
-    static String saved(Context c) {
-        try (DataInputStream in = new DataInputStream(file(c).openRead())) {
-            String value = in.readUTF();
-            return value.matches("[A-F0-9]{64}") ? value : null;
-        } catch (FileNotFoundException absent) {
-            return null;
-        } catch (IOException e) {
-            Log.w("Orbit", "Cannot read local network profile",e);
-            return null;
+
+    public static boolean hasProfile(Context c, String uuid) { return saved(c, uuid) != null; }
+    static String saved(Context c, String uuid) { return OrbitDirectProfiles.get(c).keyFor(uuid); }
+
+    static void forget(Context c, String uuid) {
+        if (uuid == null) return;
+        String key = saved(c, uuid);
+        if (uuid.equals(verifiedHost) || (key != null && activeFor(key))) disconnect(c);
+        try {
+            OrbitDirectProfiles.get(c).remove(uuid);
+        } catch (IOException error) {
+            Toast.makeText(c, "无法删除这台电脑的直连配置", Toast.LENGTH_LONG).show();
         }
     }
+
     static void forget(Context c) {
-        AtomicFile profile = file(c);
-        profile.delete();
-        if (profile.getBaseFile().exists())
-            android.widget.Toast.makeText(c, "无法删除本机网络配置", android.widget.Toast.LENGTH_LONG).show();
+        disconnect(c);
+        if (!OrbitDirectProfiles.get(c).clear())
+            Toast.makeText(c, "无法删除本机直连配置", Toast.LENGTH_LONG).show();
     }
 
     static void disconnect(Context context) {
+        verifiedHost = null;
+        reachable = false;
         context.startService(new Intent(context, OrbitVpnService.class).setAction(DISCONNECT));
     }
 
@@ -210,7 +220,7 @@ public final class OrbitVpnService extends VpnService {
             return START_NOT_STICKY;
         }
         String key = intent.getStringExtra("network");
-        if (key == null || !key.matches("[A-F0-9]{64}")) {
+        if (!OrbitDirectProfiles.valid(key)) {
             shutdown();
             return START_NOT_STICKY;
         }
@@ -371,6 +381,7 @@ public final class OrbitVpnService extends VpnService {
         gameStoppedAt = -1;
         previousNotice = null;
         reachable = false;
+        verifiedHost = null;
         if (active != null) {
             active = null;
             stopNetwork();

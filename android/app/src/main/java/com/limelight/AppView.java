@@ -449,26 +449,17 @@ public class AppView extends AppCompatActivity implements AdapterFragmentCallbac
 
         menu.setHeaderTitle(selectedApp.app.getAppName());
 
+        // The home screen preference selects a managed desktop, never an implicit
+        // virtual-output override for arbitrary shortcuts or applications.
+        boolean canOverride = !OrbitDesktop.isDesktop(selectedApp.app);
         if (lastRunningAppId == 0) {
-            if (prefConfig.useVirtualDisplay) {
-                menu.add(Menu.NONE, START_OR_RESUME_ID, 1, getResources().getString(R.string.applist_menu_start_primarydisplay));
-            } else {
-                menu.add(Menu.NONE, START_WITH_VDISPLAY, 1, getResources().getString(R.string.applist_menu_start_vdisplay));
-            }
+            if (canOverride) menu.add(Menu.NONE, START_WITH_VDISPLAY, 1, R.string.applist_menu_start_vdisplay);
+        } else if (lastRunningAppId == selectedApp.app.getAppId()) {
+            menu.add(Menu.NONE, START_OR_RESUME_ID, 1, R.string.applist_menu_resume);
+            menu.add(Menu.NONE, QUIT_ID, 2, R.string.applist_menu_quit);
         } else {
-            if (lastRunningAppId == selectedApp.app.getAppId()) {
-                menu.add(Menu.NONE, START_OR_RESUME_ID, 1, getResources().getString(R.string.applist_menu_resume));
-                menu.add(Menu.NONE, QUIT_ID, 2, getResources().getString(R.string.applist_menu_quit));
-            }
-            else {
-                if (prefConfig.useVirtualDisplay) {
-                    menu.add(Menu.NONE, START_WITH_QUIT_VDISPLAY, 1, getResources().getString(R.string.applist_menu_quit_and_start));
-                    menu.add(Menu.NONE, START_WITH_QUIT, 2, getResources().getString(R.string.applist_menu_quit_and_start_primarydisplay));
-                } else{
-                    menu.add(Menu.NONE, START_WITH_QUIT, 1, getResources().getString(R.string.applist_menu_quit_and_start));
-                    menu.add(Menu.NONE, START_WITH_QUIT_VDISPLAY, 2, getResources().getString(R.string.applist_menu_quit_and_start_vdisplay));
-                }
-            }
+            menu.add(Menu.NONE, START_WITH_QUIT, 1, R.string.applist_menu_quit_and_start);
+            if (canOverride) menu.add(Menu.NONE, START_WITH_QUIT_VDISPLAY, 2, R.string.applist_menu_quit_and_start_vdisplay);
         }
 
         // Only show the hide checkbox if this is not the currently running app or it's already hidden
@@ -509,6 +500,7 @@ public class AppView extends AppCompatActivity implements AdapterFragmentCallbac
         switch (itemId) {
             case START_WITH_QUIT:
             case START_WITH_QUIT_VDISPLAY: {
+                final ComputerDetails confirmed = new ComputerDetails(computer);
                 boolean withVDiaplay = itemId == START_WITH_QUIT_VDISPLAY;
                 if (withVDiaplay && !(computer.vDisplaySupported && computer.vDisplayDriverReady)) {
                     UiHelper.displayVdisplayConfirmationDialog(
@@ -517,7 +509,7 @@ public class AppView extends AppCompatActivity implements AdapterFragmentCallbac
                         () -> UiHelper.displayQuitConfirmationDialog(this, new Runnable() {
                             @Override
                             public void run() {
-                                ServerHelper.doStart(AppView.this, app.app, computer, managerBinder, true);
+                                ServerHelper.doStart(AppView.this, app.app, confirmed, managerBinder, true);
                             }
                         }, null),
                         null
@@ -527,7 +519,7 @@ public class AppView extends AppCompatActivity implements AdapterFragmentCallbac
                     UiHelper.displayQuitConfirmationDialog(this, new Runnable() {
                         @Override
                         public void run() {
-                            ServerHelper.doStart(AppView.this, app.app, computer, managerBinder, withVDiaplay);
+                            ServerHelper.doStart(AppView.this, app.app, confirmed, managerBinder, withVDiaplay);
                         }
                     }, null);
                 }
@@ -552,12 +544,13 @@ public class AppView extends AppCompatActivity implements AdapterFragmentCallbac
             }
 
             case QUIT_ID: {
-                // Display a confirmation dialog first
+                final ComputerDetails confirmed = new ComputerDetails(computer);
+                if (!OrbitDesktop.matches(confirmed, app.app)) return true;
                 UiHelper.displayQuitConfirmationDialog(this, new Runnable() {
                     @Override
                     public void run() {
                         suspendGridUpdates = true;
-                        ServerHelper.doQuit(AppView.this, computer,
+                        ServerHelper.doQuit(AppView.this, confirmed,
                                 app.app, managerBinder, new Runnable() {
                                     @Override
                                     public void run() {
@@ -749,24 +742,10 @@ public class AppView extends AppCompatActivity implements AdapterFragmentCallbac
                                     long id) {
                 AppObject app = (AppObject) appGridAdapter.getItem(pos);
 
-                // Only open the context menu if something is running, otherwise start it
-                if (lastRunningAppId != 0) {
-                    if (prefConfig.resumeWithoutConfirm && lastRunningAppId == app.app.getAppId()) {
-                        ServerHelper.doStart(AppView.this, app.app, computer, managerBinder, prefConfig.useVirtualDisplay);
-                    } else {
-                        openContextMenu(arg1);
-                    }
+                if (lastRunningAppId == 0 || (prefConfig.resumeWithoutConfirm && lastRunningAppId == app.app.getAppId())) {
+                    ServerHelper.doStart(AppView.this, app.app, computer, managerBinder, false);
                 } else {
-                    if (prefConfig.useVirtualDisplay && !(computer.vDisplaySupported && computer.vDisplayDriverReady)) {
-                        UiHelper.displayVdisplayConfirmationDialog(
-                                AppView.this,
-                                computer,
-                                () -> ServerHelper.doStart(AppView.this, app.app, computer, managerBinder, true),
-                                null
-                        );
-                    } else {
-                        ServerHelper.doStart(AppView.this, app.app, computer, managerBinder, prefConfig.useVirtualDisplay);
-                    }
+                    openContextMenu(arg1);
                 }
             }
         });

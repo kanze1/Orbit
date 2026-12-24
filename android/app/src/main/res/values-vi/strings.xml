@@ -534,7 +534,7 @@
     <string name="title_checkbox_enforce_display_mode">Bắt buộc chế độ hiển thị</string>
     <string name="summary_checkbox_enforce_display_mode">Buộc surface sử dụng chế độ hiển thị tối ưu.\nCần thiết trên một số hệ thống (ví dụ như ColorOS) để thiết lập tốc độ làm tươi/độ phân giải chính xác.\nKhông bật trên ChromeCast 4K vì có thể gây lỗi.</string>
     <string name="title_checkbox_use_virtual_display">Sử dụng màn hình ảo</string>
-    <string name="summary_checkbox_use_virtual_display">Sử dụng màn hình ảo mặc định.\nMàn hình ảo có thể tự động khớp với độ phân giải và tốc độ khung hình của phía client, cho trải nghiệm truyền phát mượt mà.\nYêu cầu Apollo là phần mềm truyền phát trên máy chủ.</string>
+    <string name="summary_checkbox_use_virtual_display">Khi tắt, màn hình hiện tại được chia sẻ và thao tác của bạn hiển thị trên máy tính.\nKhi bật, màn hình nền Windows sẽ được mở rộng. Để kết nối với màn hình nền, hãy bật Orbit Virtual Desktop trong phần cài đặt quản lý trên máy tính trước.\nKết thúc phiên trước khi đổi chế độ.</string>
     <string name="title_checkbox_resume_without_confirm">Tiếp tục nhanh</string>
 
         <string name="summary_checkbox_resume_without_confirm">Bỏ qua menu tiếp tục, mở lại ứng dụng ngay khi bấm nút.</string>

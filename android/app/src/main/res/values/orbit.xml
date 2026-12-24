@@ -5,8 +5,8 @@
     <color name="orbit_title">#111114</color>
 
     <string name="orbit_setup">连接电脑</string>
-    <string name="orbit_instructions">1　电脑打开 Orbit，启动串流并生成配对码。\n\n2　平板和电脑连入同一路由器，点「扫码配对」。异地使用时，选择电脑上的异地配对码并允许 VPN。\n\n3　点电脑直接进入桌面。长按电脑可以切换应用、查看详情或移除记录。\n\n基于 Artemis · GPLv3</string>
-    <string name="orbit_summary">画质 · %1$s\n%4$.0f FPS · %5$s Mbps</string>
+    <string name="orbit_instructions">1　电脑打开 Orbit，启动串流并生成配对码。\n\n2　平板和电脑连入同一路由器，点「扫码配对」。异地使用时，选择电脑上的异地配对码并允许 VPN。\n\n3　点已配对的电脑即可连接，无需再次扫码。默认共享电脑当前屏幕，电脑旁的人也能看到画面。点左下角可切换显示模式。长按电脑可以切换应用、查看详情或移除记录。\n\n基于 Artemis · GPLv3</string>
+    <string name="orbit_summary">%1$s\n%4$.0f FPS · %5$s Mbps</string>
     <string name="orbit_scan">扫码配对</string>
     <string name="orbit_scan_hint">将电脑上的 Orbit 配对码放入取景框</string>
     <string name="orbit_no_camera">相机不可用，可从图片识别或返回手动添加</string>

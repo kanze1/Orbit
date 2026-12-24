@@ -137,7 +137,7 @@
     <string name="applist_quit_app"> 退出中 </string>
     <string name="applist_quit_success"> 成功退出串流 </string>
     <string name="applist_quit_fail"> 退出串流失败 </string>
-    <string name="applist_quit_confirmation">您确定要退出当前游戏？所有未保存的数据将丢失。</string>
+    <string name="applist_quit_confirmation">确定结束电脑上的当前应用吗？其他正在串流的设备也会断开，未保存的内容可能丢失。</string>
     <string name="applist_details_id">App ID：</string>
     <!-- Add computer manually activity -->
     <string name="title_add_pc"> 手动添加电脑 </string>
@@ -519,7 +519,7 @@
     <string name="title_checkbox_ultra_low_latency">超低延迟（实验性）</string>
     <string name="summary_checkbox_ultra_low_latency">仅对高通8Gen2/8(s)Gen3/8Elite有效。</string>
     <string name="title_checkbox_use_virtual_display">使用虚拟显示器</string>
-    <string name="summary_checkbox_use_virtual_display">默认使用虚拟显示器。\n虚拟显示器可以自动匹配设备端的分辨率与刷新率设置，提供无缝的串流体验。\n需要使用 Apollo 作为服务端串流软件。</string>
+    <string name="summary_checkbox_use_virtual_display">关闭时共享当前屏，电脑上也能看到你的操作。\n开启会扩展 Windows 桌面。从首页连接桌面前，请在电脑端「管理设置」启用 Orbit Virtual Desktop。\n切换模式前请结束原会话。</string>
     <string name="title_checkbox_enable_sticky_modifier_key_virtual_keyboard">粘滞修饰键</string>
     <string name="summary_checkbox_enable_sticky_modifier_key_virtual_keyboard">在虚拟全键盘以及自定义键盘上使用粘滞修饰键。</string>
     <string name="title_checkbox_resume_without_confirm">快速恢复</string>
@@ -575,7 +575,7 @@
     <string name="pref_save_keyboard_profile">保存屏幕键盘配置</string>
     <string name="game_menu_advanced">高级菜单</string>
     <string name="game_dialog_title_quit_confirm">确定要退出吗？</string>
-    <string name="game_dialog_message_quit_confirm">请确保当前没有未保存的进度。终止会话会导致当前运行的程序被强行停止。</string>
+    <string name="game_dialog_message_quit_confirm">确定结束电脑上的当前应用吗？其他正在串流的设备也会断开，未保存的内容可能丢失。</string>
     <string name="game_menu_quit_session">终止会话</string>
     <string name="game_menu_server_cmd">服务端命令</string>
     <string name="game_menu_fetch_clipboard">获取剪贴板</string>

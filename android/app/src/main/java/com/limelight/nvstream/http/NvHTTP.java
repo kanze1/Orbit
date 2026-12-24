@@ -11,8 +11,6 @@ import java.net.InetAddress;
 import java.net.Proxy;
 import java.net.Socket;
 import java.security.KeyManagementException;
-import java.security.KeyStore;
-import java.security.KeyStoreException;
 import java.security.NoSuchAlgorithmException;
 import java.security.Principal;
 import java.security.PrivateKey;
@@ -29,14 +27,10 @@ import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 import javax.net.ssl.HostnameVerifier;
-import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.KeyManager;
 import javax.net.ssl.SSLContext;
-import javax.net.ssl.SSLHandshakeException;
 import javax.net.ssl.SSLPeerUnverifiedException;
-import javax.net.ssl.SSLSession;
 import javax.net.ssl.TrustManager;
-import javax.net.ssl.TrustManagerFactory;
 import javax.net.ssl.X509KeyManager;
 import javax.net.ssl.X509TrustManager;
 
@@ -71,6 +65,7 @@ public class NvHTTP {
     public static final int SHORT_CONNECTION_TIMEOUT = 3000;
     public static final int LONG_CONNECTION_TIMEOUT = 5000;
     public static final int READ_TIMEOUT = 7000;
+    private static final int SESSION_COMMAND_TIMEOUT_SECONDS = 30;
 
     // Print URL and content to logcat on debug builds
     private static boolean verbose = BuildConfig.DEBUG;
@@ -80,35 +75,23 @@ public class NvHTTP {
     private int httpsPort;
     
     private OkHttpClient httpClientLongConnectTimeout;
-    private OkHttpClient httpClientLongConnectNoReadTimeout;
+    private OkHttpClient manualPinClient;
+    private OkHttpClient sessionClient;
     private OkHttpClient httpClientShortConnectTimeout;
 
-    private X509TrustManager defaultTrustManager;
     private X509TrustManager trustManager;
     private X509KeyManager keyManager;
-    private X509Certificate serverCert;
+    private volatile X509Certificate serverCert;
 
     void setServerCert(X509Certificate serverCert) {
         this.serverCert = serverCert;
     }
 
-    private static X509TrustManager getDefaultTrustManager() {
-        try {
-            TrustManagerFactory tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
-            tmf.init((KeyStore) null);
-
-            for (TrustManager tm : tmf.getTrustManagers()) {
-                if (tm instanceof X509TrustManager) {
-                    return (X509TrustManager) tm;
-                }
-            }
-        } catch (NoSuchAlgorithmException e) {
-            throw new RuntimeException(e);
-        } catch (KeyStoreException e) {
-            throw new RuntimeException(e);
-        }
-
-        throw new IllegalStateException("No X509 trust manager found");
+    // Pairing identifies the endpoint by its exact leaf, independent of the
+    // LAN/VPN address or whether the server sends additional CA certificates.
+    private boolean matchesPairedLeaf(Certificate[] chain) {
+        X509Certificate pin = serverCert;
+        return pin != null && chain != null && chain.length > 0 && pin.equals(chain[0]);
     }
 
     private void initializeHttpState(final LimelightCryptoProvider cryptoProvider) {
@@ -127,7 +110,6 @@ public class NvHTTP {
             public String[] getServerAliases(String keyType, Principal[] issuers) { return null; }
         };
 
-        defaultTrustManager = getDefaultTrustManager();
         trustManager = new X509TrustManager() {
             public X509Certificate[] getAcceptedIssuers() {
                 return new X509Certificate[0];
@@ -136,47 +118,27 @@ public class NvHTTP {
                 throw new IllegalStateException("Should never be called");
             }
             public void checkServerTrusted(X509Certificate[] certs, String authType) throws CertificateException {
-                try {
-                    // Try the default trust manager first to allow pairing with certificates
-                    // that chain up to a trusted root CA. This will raise CertificateException
-                    // if the certificate is not trusted (expected for GFE's self-signed certs).
-                    defaultTrustManager.checkServerTrusted(certs, authType);
-                } catch (CertificateException e) {
-                    // Check the server certificate if we've paired to this host
-                    if (certs.length == 1 && NvHTTP.this.serverCert != null) {
-                        if (!certs[0].equals(NvHTTP.this.serverCert)) {
-                            throw new CertificateException("Certificate mismatch");
-                        }
-                    }
-                    else {
-                        // The cert chain doesn't look like a self-signed cert or we don't have
-                        // a certificate pinned, so re-throw the original validation error.
-                        throw e;
-                    }
+                if (!matchesPairedLeaf(certs)) {
+                    throw new CertificateException("Server certificate does not match the paired computer");
                 }
             }
         };
 
-        HostnameVerifier hv = new HostnameVerifier() {
-            public boolean verify(String hostname, SSLSession session) {
-                try {
-                    Certificate[] certificates = session.getPeerCertificates();
-                    if (certificates.length == 1 && certificates[0].equals(NvHTTP.this.serverCert)) {
-                        // Allow any hostname if it's our pinned cert
-                        return true;
-                    }
-                } catch (SSLPeerUnverifiedException e) {
-                    e.printStackTrace();
-                }
-
-                // Fall back to default HostnameVerifier for validating CA-issued certs
-                return HttpsURLConnection.getDefaultHostnameVerifier().verify(hostname, session);
+        HostnameVerifier hv = (hostname, session) -> {
+            try {
+                return matchesPairedLeaf(session.getPeerCertificates());
+            } catch (SSLPeerUnverifiedException unavailable) {
+                return false;
             }
         };
 
         httpClientLongConnectTimeout = new OkHttpClient.Builder()
                 .connectionPool(new ConnectionPool(0, 1, TimeUnit.MILLISECONDS))
                 .hostnameVerifier(hv)
+                .followRedirects(false)
+                .followSslRedirects(false)
+                .retryOnConnectionFailure(false)
+                .callTimeout(LONG_CONNECTION_TIMEOUT + READ_TIMEOUT, TimeUnit.MILLISECONDS)
                 .readTimeout(READ_TIMEOUT, TimeUnit.MILLISECONDS)
                 .connectTimeout(LONG_CONNECTION_TIMEOUT, TimeUnit.MILLISECONDS)
                 .proxy(Proxy.NO_PROXY)
@@ -186,14 +148,24 @@ public class NvHTTP {
                 .connectTimeout(SHORT_CONNECTION_TIMEOUT, TimeUnit.MILLISECONDS)
                 .build();
 
-        httpClientLongConnectNoReadTimeout = httpClientLongConnectTimeout.newBuilder()
+        // The initial manual PIN prompt is the only operation waiting on a
+        // human. A display/encoder startup may exceed a normal read deadline,
+        // but must still finish or fail even if the host trickles response data.
+        manualPinClient = httpClientLongConnectTimeout.newBuilder()
+                .callTimeout(0, TimeUnit.MILLISECONDS)
                 .readTimeout(0, TimeUnit.MILLISECONDS)
+                .build();
+        sessionClient = httpClientLongConnectTimeout.newBuilder()
+                .callTimeout(SESSION_COMMAND_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                .readTimeout(SESSION_COMMAND_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                 .build();
     }
 
     public HttpUrl getHttpsUrl(boolean likelyOnline) throws IOException {
+        // PairingManager supplies the candidate leaf before the first TLS challenge.
+        if (serverCert == null) throw new SSLPeerUnverifiedException("Missing pairing certificate");
         if (httpsPort == 0) {
-            // Fetch the HTTPS port if we don't have it already
+            // HTTP may supply a port hint, never identity, permissions or session state.
             httpsPort = getHttpsPort(openHttpConnectionToString(likelyOnline ? httpClientLongConnectTimeout : httpClientShortConnectTimeout,
                     baseUrlHttp, "serverinfo"));
         }
@@ -340,54 +312,19 @@ public class NvHTTP {
     }
     
     public String getServerInfo(boolean likelyOnline) throws IOException, XmlPullParserException {
-        String resp;
-
-        // If we believe the PC is online, give it a little extra time to respond
-        OkHttpClient client = likelyOnline ? httpClientLongConnectTimeout : httpClientShortConnectTimeout;
-        
-        //
-        // TODO: Shield Hub uses HTTP for this and is able to get an accurate PairStatus with HTTP.
-        // For some reason, we always see PairStatus is 0 over HTTP and only 1 over HTTPS. It looks
-        // like there are extra request headers required to make this stuff work over HTTP.
-        //
-
-        // When we have a pinned cert, use HTTPS to fetch serverinfo and fall back on cert mismatch
-        if (serverCert != null) {
-            try {
-                try {
-                    resp = openHttpConnectionToString(client, getHttpsUrl(likelyOnline), "serverinfo");
-                } catch (SSLHandshakeException e) {
-                    // Detect if we failed due to a server cert mismatch
-                    if (e.getCause() instanceof CertificateException) {
-                        // Jump to the GfeHttpResponseException exception handler to retry
-                        // over HTTP which will allow us to pair again to update the cert
-                        throw new HostHttpResponseException(401, "Server certificate mismatch");
-                    }
-                    else {
-                        throw e;
-                    }
-                }
-
-                // This will throw an exception if the request came back with a failure status.
-                // We want this because it will throw us into the HTTP case if the client is unpaired.
-                getServerVersion(resp);
-            }
-            catch (HostHttpResponseException e) {
-                if (e.getErrorCode() == 401) {
-                    // Cert validation error - fall back to HTTP
-                    return openHttpConnectionToString(client, baseUrlHttp, "serverinfo");
-                }
-
-                // If it's not a cert validation error, throw it
-                throw e;
-            }
-
-            return resp;
+        if (serverCert == null) {
+            // Unpaired discovery and the initial pairing handshake may use HTTP.
+            return openHttpConnectionToString(likelyOnline ? httpClientLongConnectTimeout : httpClientShortConnectTimeout,
+                    baseUrlHttp, "serverinfo");
         }
-        else {
-            // No pinned cert, so use HTTP
-            return openHttpConnectionToString(client, baseUrlHttp, "serverinfo");
-        }
+        String info = getPinnedServerInfo(likelyOnline);
+        getServerVersion(info); // Validate the host response, including any XML status error.
+        return info;
+    }
+
+    public String getPinnedServerInfo(boolean likelyOnline) throws IOException {
+        return openHttpConnectionToString(likelyOnline ? httpClientLongConnectTimeout : httpClientShortConnectTimeout,
+                getHttpsUrl(likelyOnline), "serverinfo");
     }
 
     public ComputerDetails getComputerDetails(String serverInfo) throws IOException, XmlPullParserException {
@@ -446,21 +383,12 @@ public class NvHTTP {
         return getComputerDetails(getServerInfo(likelyOnline));
     }
 
-    // A new route may only be attached to an existing identity by that exact
-    // certificate. Discovery's HTTP fallback is intentionally unavailable here.
     public ComputerDetails getPinnedComputerDetails() throws IOException, XmlPullParserException {
-        if (serverCert == null) throw new SSLPeerUnverifiedException("Missing pairing certificate");
-        OkHttpClient pinned = httpClientLongConnectTimeout.newBuilder()
-                .followRedirects(false)
-                .hostnameVerifier((hostname, session) -> {
-                    try {
-                        Certificate[] chain = session.getPeerCertificates();
-                        return chain.length > 0 && serverCert.equals(chain[0]);
-                    } catch (SSLPeerUnverifiedException unavailable) {
-                        return false;
-                    }
-                }).build();
-        return getComputerDetails(openHttpConnectionToString(pinned, getHttpsUrl(true), "serverinfo"));
+        return getPinnedComputerDetails(true);
+    }
+
+    public ComputerDetails getPinnedComputerDetails(boolean likelyOnline) throws IOException, XmlPullParserException {
+        return getComputerDetails(getPinnedServerInfo(likelyOnline));
     }
 
     // This hack is Android-specific but we do it on all platforms
@@ -487,10 +415,6 @@ public class NvHTTP {
                 .build();
     }
 
-    // Read timeout should be enabled for any HTTP query that requires no outside action
-    // on the GFE server. Examples of queries that DO require outside action are launch, resume, and quit.
-    // The initial pair query does require outside action (user entering a PIN) but subsequent pairing
-    // queries do not.
     private ResponseBody openHttpConnection(OkHttpClient client, HttpUrl baseUrl, String path, String query, RequestBody requestBody) throws IOException {
         HttpUrl completeUrl = getCompleteUrl(baseUrl, path, query);
         Request.Builder _builder = new Request.Builder().url(completeUrl);
@@ -634,37 +558,35 @@ public class NvHTTP {
         // has the semantics that its name would indicate. To contain the effects of this change as much
         // as possible, we'll force the current game to zero if the server isn't in a streaming session.
         if (getXmlString(serverInfo, "state", true).endsWith("_SERVER_BUSY")) {
-            return Integer.parseInt(getXmlString(serverInfo, "currentgame", true));
+            try {
+                return Integer.parseInt(getXmlString(serverInfo, "currentgame", true));
+            } catch (NumberFormatException e) {
+                throw new XmlPullParserException("Invalid current game ID");
+            }
         }
         else {
             return 0;
         }
     }
 
-    public int getHttpsPort(String serverInfo) {
+    private static int readPort(String serverInfo, String tag, int defaultPort) throws IOException {
         try {
-            return Integer.parseInt(getXmlString(serverInfo, "HttpsPort", true));
-        } catch (XmlPullParserException e) {
-            e.printStackTrace();
-            return DEFAULT_HTTPS_PORT;
-        } catch (IOException e) {
-            e.printStackTrace();
-            return DEFAULT_HTTPS_PORT;
+            String field = getXmlString(serverInfo, tag, false);
+            if (field == null) return defaultPort; // Optional on older hosts.
+            int port = Integer.parseInt(field);
+            if (port < 1 || port > 65535) throw new IOException("Invalid " + tag);
+            return port;
+        } catch (XmlPullParserException | NumberFormatException e) {
+            throw new IOException("Invalid " + tag, e);
         }
     }
 
-    public int getExternalPort(String serverInfo) {
-        // This is an extension which is not present in GFE. It is present for Sunshine to be able
-        // to support dynamic HTTP WAN ports without requiring the user to manually enter the port.
-        try {
-            return Integer.parseInt(getXmlString(serverInfo, "ExternalPort", true));
-        } catch (XmlPullParserException e) {
-            // Expected on non-Sunshine servers
-            return baseUrlHttp.port();
-        } catch (IOException e) {
-            e.printStackTrace();
-            return baseUrlHttp.port();
-        }
+    public int getHttpsPort(String serverInfo) throws IOException {
+        return readPort(serverInfo, "HttpsPort", DEFAULT_HTTPS_PORT);
+    }
+
+    public int getExternalPort(String serverInfo) throws IOException {
+        return readPort(serverInfo, "ExternalPort", baseUrlHttp.port());
     }
 
     /**
@@ -789,7 +711,7 @@ public class NvHTTP {
     }
 
     String executePairingCommand(String additionalArguments, boolean enableReadTimeout) throws HostHttpResponseException, IOException {
-        return openHttpConnectionToString(enableReadTimeout ? httpClientLongConnectTimeout : httpClientLongConnectNoReadTimeout,
+        return openHttpConnectionToString(enableReadTimeout ? httpClientLongConnectTimeout : manualPinClient,
                 baseUrlHttp, "pair", "updateState=1&" + additionalArguments);
     }
 
@@ -867,7 +789,7 @@ public class NvHTTP {
             }
         }
 
-        String xmlStr = openHttpConnectionToString(httpClientLongConnectNoReadTimeout, getHttpsUrl(true), verb,
+        String xmlStr = openHttpConnectionToString(sessionClient, getHttpsUrl(true), verb,
             "appid=" + appId +
             (appUUID == null ? "" : ("&appuuid=" + appUUID)) +
             "&mode=" + context.negotiatedWidth + "x" + context.negotiatedHeight + "x" + fpsInt +
@@ -895,14 +817,14 @@ public class NvHTTP {
     }
     
     public boolean quitApp() throws IOException, XmlPullParserException {
-        String xmlStr = openHttpConnectionToString(httpClientLongConnectNoReadTimeout, getHttpsUrl(true), "cancel");
+        String xmlStr = openHttpConnectionToString(sessionClient, getHttpsUrl(true), "cancel");
         if (getXmlString(xmlStr, "cancel", true).equals("0")) {
             return false;
         }
 
         // Newer GFE versions will just return success even if quitting fails
         // if we're not the original requestor.
-        if (getCurrentGame(getServerInfo(true)) != 0) {
+        if (getCurrentGame(getPinnedServerInfo(true)) != 0) {
             // Generate a synthetic GfeResponseException letting the caller know
             // that they can't kill someone else's stream.
             throw new HostHttpResponseException(599, "");

@@ -1,8 +1,12 @@
 package com.limelight.preferences;
 
+import android.app.Activity;
+import android.content.Context;
 import android.content.SharedPreferences;
 import android.widget.EditText;
+import android.widget.RadioButton;
 import android.widget.Spinner;
+import android.widget.TextView;
 
 import androidx.appcompat.app.AlertDialog;
 import androidx.preference.PreferenceManager;
@@ -20,6 +24,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 
 import java.util.HashMap;
@@ -31,6 +36,78 @@ import static org.junit.Assert.*;
 @Config(sdk = 33, shadows = {ShadowMoonBridge.class, ShadowGameManager.class})
 @RunWith(RobolectricTestRunner.class)
 public class OrbitQuickSettingsTest {
+    @Test public void firstLaunchSharesScreenAndLaterLaunchesRespectAnExplicitOptIn() {
+        Activity activity = Robolectric.buildActivity(Activity.class).create().get();
+        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(activity);
+        prefs.edit().clear().apply();
+        migrateOrbitDefaults(activity);
+        initializeOrbitDefaults(activity);
+        assertFalse(readPreferences(activity).useVirtualDisplay);
+        assertTrue(prefs.contains(RESOLUTION_PREF_STRING));
+        prefs.edit().putBoolean(USE_VIRTUAL_DISPLAY_PREF_STRING, true).remove(RESOLUTION_PREF_STRING).apply();
+        migrateOrbitDefaults(activity);
+        initializeOrbitDefaults(activity);
+        assertTrue(readPreferences(activity).useVirtualDisplay);
+        assertFalse(prefs.contains(RESOLUTION_PREF_STRING));
+    }
+
+    @Test public void upgradeBeforeLauncherOnlyMigratesTheOrbitBaseOnce() {
+        Context context = RuntimeEnvironment.getApplication();
+        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
+        prefs.edit().clear().putBoolean("orbit_initialized", true)
+                .putBoolean(USE_VIRTUAL_DISPLAY_PREF_STRING, true)
+                .putString(RESOLUTION_PREF_STRING, "1920x1080")
+                .putInt(BITRATE_PREF_STRING, 38000).putBoolean(OrbitQuality.AUTO, true).apply();
+        ProfilesManager manager = ProfilesManager.getInstance();
+        SettingsProfile profile = new SettingsProfile(UUID.randomUUID(), "Tablet", 0, 0, new HashMap<>());
+        profile.getOptions().put(USE_VIRTUAL_DISPLAY_PREF_STRING, true);
+        manager.add(profile);
+        manager.setActive(profile.getUuid());
+        try {
+            migrateOrbitDefaults(context);
+            assertFalse(prefs.getBoolean(USE_VIRTUAL_DISPLAY_PREF_STRING, true));
+            assertTrue(readPreferences(context).useVirtualDisplay);
+            assertEquals("1920x1080", prefs.getString(RESOLUTION_PREF_STRING, ""));
+            assertEquals(38000, prefs.getInt(BITRATE_PREF_STRING, 0));
+            assertTrue(prefs.getBoolean(OrbitQuality.AUTO, false));
+        } finally {
+            manager.delete(profile.getUuid());
+        }
+        assertFalse(readPreferences(context).useVirtualDisplay);
+        prefs.edit().putBoolean(USE_VIRTUAL_DISPLAY_PREF_STRING, true).apply();
+        migrateOrbitDefaults(context);
+        assertTrue(readPreferences(context).useVirtualDisplay);
+    }
+
+    @Test public void migrationKeepsNonOrbitPreferencesIntact() {
+        Context context = RuntimeEnvironment.getApplication();
+        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
+        prefs.edit().clear().putBoolean(USE_VIRTUAL_DISPLAY_PREF_STRING, true).apply();
+        migrateOrbitDefaults(context);
+        assertTrue(prefs.getBoolean(USE_VIRTUAL_DISPLAY_PREF_STRING, false));
+    }
+
+    @Test public void displayChoiceIsSharedAcrossQualityRoutesAndOnlyAppliedOnSave() {
+        PcView activity = Robolectric.buildActivity(PcView.class).create().get();
+        AlertDialog dialog = OrbitQuickSettings.show(activity, null, () -> {});
+        assertTrue(((RadioButton) dialog.findViewById(R.id.quick_shared)).isChecked());
+        TextView hint = dialog.findViewById(R.id.quick_display_hint);
+        assertTrue(hint.getText().toString().contains("电脑上也能看到"));
+        dialog.findViewById(R.id.quick_virtual).performClick();
+        assertTrue(hint.getText().toString().contains("Orbit Virtual Desktop"));
+        dialog.findViewById(R.id.quick_auto).performClick();
+        dialog.findViewById(R.id.quick_direct).performClick();
+        assertFalse(readPreferences(activity).useVirtualDisplay);
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        assertTrue(OrbitQuality.resolve(activity, OrbitVpnService.HOST).config.useVirtualDisplay);
+        assertTrue(OrbitQuality.resolve(activity, "192.168.20.5").config.useVirtualDisplay);
+        dialog = OrbitQuickSettings.show(activity, OrbitVpnService.HOST, () -> {});
+        assertTrue(((RadioButton) dialog.findViewById(R.id.quick_virtual)).isChecked());
+        dialog.findViewById(R.id.quick_shared).performClick();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        assertFalse(readPreferences(activity).useVirtualDisplay);
+    }
+
     @Test public void scalingKeepsEvenDimensionsAndRateValidationDoesNotRound() {
         OrbitQuality.Screen screen = new OrbitQuality.Screen(2136, 3200, 120);
         assertEquals("3200x2136", screen.nativeSize);
@@ -51,12 +128,14 @@ public class OrbitQuickSettingsTest {
         base.edit().putInt(BITRATE_PREF_STRING, 27000).apply();
         AlertDialog dialog = OrbitQuickSettings.show(activity, null, () -> fail("No changes should be applied"));
         assertEquals("取消", dialog.getButton(AlertDialog.BUTTON_NEGATIVE).getText().toString());
+        dialog.findViewById(R.id.quick_virtual).performClick();
         dialog.findViewById(R.id.quick_quality).performClick();
         ((EditText) dialog.findViewById(R.id.quick_bitrate)).setText("");
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
         assertTrue(dialog.isShowing());
         dialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
         assertEquals(27000, base.getInt(BITRATE_PREF_STRING, 0));
+        assertFalse(readPreferences(activity).useVirtualDisplay);
     }
 
     @Test public void applyOnlyChangesSelectedProfileAndDeviceMotion() {
@@ -70,11 +149,14 @@ public class OrbitQuickSettingsTest {
         manager.setActive(profile.getUuid());
         try {
             AlertDialog dialog = OrbitQuickSettings.show(activity, null, () -> {});
+            dialog.findViewById(R.id.quick_virtual).performClick();
             dialog.findViewById(R.id.quick_economy).performClick();
             ((Spinner) dialog.findViewById(R.id.quick_motion)).setSelection(OrbitArt.STATIC);
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
             assertFalse(dialog.isShowing());
             PreferenceConfiguration result = readPreferences(activity);
+            assertTrue(result.useVirtualDisplay);
+            assertFalse(base.getBoolean(USE_VIRTUAL_DISPLAY_PREF_STRING, false));
             assertEquals(8000, result.bitrate);
             assertEquals(4000, result.meteredBitrate);
             assertEquals(30f, result.fps, 0f);

@@ -36,7 +36,8 @@ public final class OrbitQuickSettings {
     private final EditText bitrate, metered;
     private final List<String> resolutions = new ArrayList<>(), rates = new ArrayList<>(), modes = new ArrayList<>();
     private final SettingsProfile profile;
-    private final boolean wasAutomatic;
+    private final RadioGroup display;
+    private final boolean wasAutomatic, wasVirtual;
     private final EnumMap<Route, Values> original = new EnumMap<>(Route.class);
     private final EnumMap<Route, Values> drafts = new EnumMap<>(Route.class);
     private Route editing;
@@ -55,6 +56,14 @@ public final class OrbitQuickSettings {
 
         TextView target = panel.findViewById(R.id.quick_target);
         target.setText(activity.getString(R.string.orbit_target, profile == null ? "默认配置" : profile.getName()));
+        // Both routes share one desktop session. Network changes must never change its output.
+        wasVirtual = base.useVirtualDisplay;
+        display = panel.findViewById(R.id.quick_display);
+        TextView displayHint = panel.findViewById(R.id.quick_display_hint);
+        display.setOnCheckedChangeListener((group, id) -> displayHint.setText(id == R.id.quick_virtual
+                ? "电脑会多出一块可移入鼠标和窗口的区域。请先在电脑端「管理设置」启用 Orbit Virtual Desktop。切换前请结束原会话。"
+                : "保留当前显示布局，电脑上也能看到你的操作。切换前请结束原会话。"));
+        display.check(wasVirtual ? R.id.quick_virtual : R.id.quick_shared);
         TextView codec = panel.findViewById(R.id.quick_codec);
         codec.setText(activity.getString(R.string.orbit_codec_hint, codecLabel(base.videoFormat)));
         resolution = panel.findViewById(R.id.quick_resolution);
@@ -190,7 +199,9 @@ public final class OrbitQuickSettings {
     private boolean apply(Context context) {
         if (!capture()) return false;
         boolean automatic = editing != Route.MANUAL;
+        boolean virtual = display.getCheckedRadioButtonId() == R.id.quick_virtual;
         OrbitQuality.edit(context, profile, editor -> {
+            if (virtual != wasVirtual) editor.putBoolean(PreferenceConfiguration.USE_VIRTUAL_DISPLAY_PREF_STRING, virtual);
             if (automatic != wasAutomatic) editor.putBoolean(OrbitQuality.AUTO, automatic);
             if (automatic) {
                 drafts.get(Route.LAN).writeChanges(editor, Route.LAN, original.get(Route.LAN));

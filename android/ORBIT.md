@@ -1,6 +1,14 @@
 # Orbit 平板端
 
-应用 ID 是 `io.kanzei.orbit`，版本 0.1.5（versionCode 6），建议配合 Windows 0.1.5 使用。非 root 包面向 Android 7.0 及以上的 64 位 ARM 平板和 x86_64 模拟器。串流由 Moonlight 的 JNI 库处理，二维码识别在设备内完成，异地直连使用内嵌的 EasyTier。已有用户可以用同签名 APK 覆盖安装，保留配对和配置。
+应用 ID 是 `io.kanzei.orbit`，版本 0.1.6（versionCode 7），建议配合 Windows 0.1.6 使用。非 root 包面向 Android 7.0 及以上的 64 位 ARM 平板和 x86_64 模拟器。串流由 Moonlight 的 JNI 库处理，二维码识别在设备内完成，异地直连使用内嵌的 EasyTier。已有用户可以用同签名 APK 覆盖安装，保留配对和配置。
+
+## 0.1.6 的桌面模式
+
+- 平板首页左下角可选「共享当前屏」或「虚拟扩展屏」。首次安装和从旧版升级时，首页默认共享当前屏。旧版自动开启和手动开启共用同一项记录，因此扩展模式需要重新选择一次。之后会保存你的选择。
+- 共享当前屏请求 Apollo 的 Desktop。显示比例不同时可能留边。请确保物理屏可用，Apollo 未启用无头模式，客户端和 Desktop 也没有强制虚拟屏。电脑端会显示检测到的活动输出。Orbit 不强制重排或禁用 Windows 屏幕。
+- 旧会话可能仍占用虚拟屏。确认没有其他人串流并保存工作，在原设备上结束会话，再从首页连接。仅断开或返回首页可能保留原屏幕。
+- 需要扩展时，先在电脑空闲时选择「管理设置 → 桌面与虚拟屏 → 添加临时虚拟桌面」，期间请勿启动串流。再在平板选择「虚拟扩展屏」并应用。扩展时鼠标可以移到第二个屏幕。专用应用设置了最后一位客户端离开时终止，实际撤屏仍由 Apollo 和驱动执行。配置保留到主动撤销。
+- 已配对电脑可点名称、图标或连接文字。长按打开菜单，电源键独立操作。异地网络按电脑保存。旧版网络需在「异地直连 → 验证旧版网络」核实一次。隧道连通后还要验证电脑证书、身份和配对状态。
 
 ## 电源与恢复
 
@@ -12,8 +20,8 @@
 
 - **在家使用**　电脑选「01 局域网」并生成配对码。平板连入同一家庭网络，点「扫码配对」，核对电脑地址后确认。之后直接点「连接桌面」，无需启动 VPN。
 - **出门前准备**　电脑选「02 异地直连」，开启服务并生成直连码。平板扫码并同意系统 VPN 授权。Orbit 可能替换当前 VPN，仅将本应用发往 `10.126.126.1/32` 的流量引入隧道。配对口令最多有效 3 分钟，直连码还包含长期组网密钥，请勿转发。
-- **再次连接**　已配对电脑离线且保存过直连地址和网络时，点「异地直连并打开桌面」。平板会核对目标电脑 ID、配对证书和配对状态，再打开桌面。也可以点右下角「异地直连」→「连接」，VPN 已启动时点「重新检测」。确认电脑身份后点电脑卡片。平板当前只保存一个直连网络。
-- **移除网络**　「异地直连」→「连接设置」→「忘记网络」会断开 VPN 并清除平板保存的组网密钥，保留局域网配对。电脑重置过密钥时需重新扫描 02 码。
+- **再次连接**　已配对电脑离线且保存过直连地址和网络时，点「异地直连并打开桌面」。平板会核对目标电脑 ID、配对证书和配对状态，再打开桌面。也可以点右下角「异地直连」→「连接」，VPN 已启动时点「重新检测」。确认电脑身份后点电脑卡片。平板按电脑分别保存网络，同时只连接一个。
+- **移除网络**　点电源图标选择「忘记这台电脑的直连网络」，或在「异地直连 → 连接设置」中忘记全部网络。局域网配对保留。电脑重置过密钥时需重新扫描 02 码。
 
 ## 画质调节
 
@@ -55,7 +63,7 @@ rustup target add aarch64-linux-android x86_64-linux-android
 pwsh -NoProfile -File scripts/build-android.ps1
 ```
 
-构建脚本调用 `scripts/prepare-native.ps1` 校验上游原始源码并编译两种 ABI 的 Mbed TLS 和 Opus，再调用 `scripts/build-network.ps1` 编译 EasyTier 组网库。首次构建需要访问 GitHub、Xiph、Gradle、Google Maven、Maven Central、JitPack 和 crates.io。可从[发布页](https://github.com/kanze1/Orbit/releases/tag/v0.1.5)获取相应的源代码、依赖与重新链接资料，详见[许可和重建说明](../notices/Android.md)。
+构建脚本调用 `scripts/prepare-native.ps1` 校验上游原始源码并编译两种 ABI 的 Mbed TLS 和 Opus，再调用 `scripts/build-network.ps1` 编译 EasyTier 组网库。首次构建需要访问 GitHub、Xiph、Gradle、Google Maven、Maven Central、JitPack 和 crates.io。安装包随附相应的源代码、依赖与重新链接资料，详见[许可和重建说明](../notices/Android.md)。
 
 构建脚本生成 nonRoot_game release 包，校验两种 ABI 的串流和组网库、APK 对齐及签名，将安装包写入 `dist/Orbit-Android.apk`。若直接使用 Android Studio，先从仓库根目录分别运行 `pwsh -NoProfile -File scripts/prepare-native.ps1` 和 `pwsh -NoProfile -File scripts/build-network.ps1`，再打开 `android` 工程。
 

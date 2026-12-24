@@ -1,6 +1,6 @@
 package com.limelight.nvstream;
 
-import static java.lang.Thread.sleep;
+import com.limelight.OrbitDesktop;
 
 import android.app.ActivityManager;
 import android.content.Context;
@@ -22,9 +22,6 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.security.cert.X509Certificate;
 import java.util.Objects;
-import java.util.Timer;
-import java.util.TimerTask;
-import java.util.concurrent.Semaphore;
 
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
@@ -48,7 +45,9 @@ public class NvConnection {
     private LimelightCryptoProvider cryptoProvider;
     private String uniqueId;
     private ConnectionContext context;
-    private static Semaphore connectionAllowed = new Semaphore(1);
+    private static final ConnectionGate CONNECTIONS = new ConnectionGate(
+            MoonBridge::interruptConnection, MoonBridge::stopConnection, MoonBridge::cleanupBridge);
+    private final ConnectionGate.Session session = CONNECTIONS.new Session();
     private final boolean isMonkey;
     private final Context appContext;
 
@@ -90,18 +89,12 @@ public class NvConnection {
     }
 
     public void stop() {
-        // Interrupt any pending connection. This is thread-safe.
-        MoonBridge.interruptConnection();
+        stop(null);
+    }
 
-        // Moonlight-core is not thread-safe with respect to connection start and stop, so
-        // we must not invoke that functionality in parallel.
-        synchronized (MoonBridge.class) {
-            MoonBridge.stopConnection();
-            MoonBridge.cleanupBridge();
-        }
-
-        // Now a pending connection can be processed
-        connectionAllowed.release();
+    /** Only the active owner may quit its host app, before another connection starts. */
+    public void stop(Runnable afterStop) {
+        session.stop(afterStop);
     }
 
     private InetAddress resolveServerAddress() throws IOException {
@@ -226,7 +219,8 @@ public class NvConnection {
     {
         NvHTTP h = new NvHTTP(context.serverAddress, context.httpsPort, uniqueId, context.serverCert, cryptoProvider);
 
-        String serverInfo = h.getServerInfo(true);
+        String serverInfo = h.getPinnedServerInfo(true);
+        if (!session.preparing()) return false;
         
         context.serverAppVersion = h.getServerVersion(serverInfo);
         if (context.serverAppVersion == null) {
@@ -235,6 +229,11 @@ public class NvConnection {
         }
 
         ComputerDetails details = h.getComputerDetails(serverInfo);
+        StreamConfiguration request = context.streamConfig;
+        if (request.expectedHost == null || !request.expectedHost.equals(details.uuid)) {
+            context.connListener.displayMessage("电脑身份已变化，已停止连接。");
+            return false;
+        }
         context.isNvidiaServerSoftware = details.nvidiaServer;
 
         // May be missing for older servers
@@ -310,10 +309,17 @@ public class NvConnection {
             }
         }
         
-        // If there's a game running, resume it
-        if (h.getCurrentGame(serverInfo) != 0 || (h.getCurrentGameUUID(serverInfo) != null && !h.getCurrentGameUUID(serverInfo).isEmpty())) {
+        // A new session may have appeared while the launch UI was opening.
+        // Never send /cancel or /resume based on stale app or host identity.
+        if (OrbitDesktop.running(details)) {
+            if (!OrbitDesktop.sameSession(details, request.observedId, request.observedUuid)
+                    && !NvApp.REMOTE_INPUT_UUID.equals(app.getAppUUID())) {
+                context.connListener.displayMessage("电脑会话已变化，已保留现有会话。请重新选择。");
+                return false;
+            }
             try {
-                if (h.getCurrentGame(serverInfo) == app.getAppId() || Objects.equals(h.getCurrentGameUUID(serverInfo), app.getAppUUID())) {
+                if (OrbitDesktop.matches(details, app)) {
+                    if (!session.preparing()) return false;
                     if (!h.launchApp(context, "resume", app.getAppUUID(), app.getAppId(), context.negotiatedHdr)) {
                         context.connListener.displayMessage("Failed to resume existing session");
                         return false;
@@ -352,9 +358,14 @@ public class NvConnection {
 
     protected boolean quitAndLaunch(NvHTTP h, ConnectionContext context) throws IOException,
             XmlPullParserException {
+        StreamConfiguration request = context.streamConfig;
+        if (!session.preparing()) return false;
         try {
-            if (!h.quitApp()) {
-                context.connListener.displayMessage("Failed to quit previous session! You must quit it manually");
+            if (!OrbitDesktop.quitIfCurrent(h, request.expectedHost, request.observedId, request.observedUuid,
+                    session::preparing)) {
+                if (session.preparing()) {
+                    context.connListener.displayMessage("无法确认已退出原会话，请检查电脑当前的串流状态。");
+                }
                 return false;
             } 
         } catch (HostHttpResponseException e) {
@@ -375,6 +386,7 @@ public class NvConnection {
     private boolean launchNotRunningApp(NvHTTP h, ConnectionContext context)
             throws IOException, XmlPullParserException {
         // Launch the app since it's not running
+        if (!session.preparing()) return false;
         if (!h.launchApp(context, "launch", context.streamConfig.getApp().getAppUUID(), context.streamConfig.getApp().getAppId(), context.negotiatedHdr)) {
             context.connListener.displayMessage("Failed to launch application");
             return false;
@@ -385,100 +397,72 @@ public class NvConnection {
         return true;
     }
 
-    public void start(final AudioRenderer audioRenderer, final VideoDecoderRenderer videoDecoderRenderer, final NvConnectionListener connectionListener)
-    {
-        new Thread(new Runnable() {
-            public void run() {
-                context.connListener = connectionListener;
-                context.videoCapabilities = videoDecoderRenderer.getCapabilities();
-
-                String appName = context.streamConfig.getApp().getAppName();
-
-                context.connListener.stageStarting(appName);
-
-                int tryCount = 0;
-
-                do {
-                    boolean retry = false;
-                    try {
-                        if (!startApp()) {
-                            retry = context.connListener.stageFailed(appName, 0, 0);
-                            if (!retry) {
-                                return;
-                            }
-                        }
-                        context.connListener.stageComplete(appName);
-                    } catch (HostHttpResponseException e) {
-                        e.printStackTrace();
-                        context.connListener.displayMessage(e.getMessage());
-                        retry = context.connListener.stageFailed(appName, 0, e.getErrorCode());
-                        if (!retry) {
-                            return;
-                        }
-                    } catch (XmlPullParserException | IOException e) {
-                        e.printStackTrace();
-                        context.connListener.displayMessage(e.getMessage());
-                        retry = context.connListener.stageFailed(appName, MoonBridge.ML_PORT_FLAG_TCP_47984 | MoonBridge.ML_PORT_FLAG_TCP_47989, tryCount < 2 ? 0 : -408);
-                        if (!retry) {
-                            return;
-                        }
-                    }
-
-                    if (!retry) break;
-                    tryCount += 1;
-
-                    try {
-                        sleep(2000);
-                    } catch (InterruptedException e) {
-                        throw new RuntimeException(e);
-                    }
-                } while (tryCount < 5);
-
-                if (tryCount >= 5) {
-                    context.connListener.stageFailed(appName, 0, -408);
-                    return;
-                }
-
-                ByteBuffer ib = ByteBuffer.allocate(16);
-                ib.putInt(context.riKeyId);
-
-                // Acquire the connection semaphore to ensure we only have one
-                // connection going at once.
-                try {
-                    connectionAllowed.acquire();
-                } catch (InterruptedException e) {
-                    context.connListener.displayMessage(e.getMessage());
-                    context.connListener.stageFailed(appName, 0, 0);
-                    return;
-                }
-
-                // Moonlight-core is not thread-safe with respect to connection start and stop, so
-                // we must not invoke that functionality in parallel.
-                synchronized (MoonBridge.class) {
-                    MoonBridge.setupBridge(videoDecoderRenderer, audioRenderer, connectionListener);
-                    int ret = MoonBridge.startConnection(context.serverAddress.address,
-                            context.serverAppVersion, context.serverGfeVersion, context.rtspSessionUrl,
-                            context.serverCodecModeSupport,
-                            context.negotiatedWidth, context.negotiatedHeight,
-                            context.streamConfig.getRefreshRate(), context.streamConfig.getBitrate(),
-                            context.negotiatedPacketSize, context.negotiatedRemoteStreaming,
-                            context.streamConfig.getAudioConfiguration().toInt(),
-                            context.streamConfig.getSupportedVideoFormats(),
-                            context.streamConfig.getClientRefreshRateX100(),
-                            context.riKey.getEncoded(), ib.array(),
-                            context.videoCapabilities,
-                            context.streamConfig.getColorSpace(),
-                            context.streamConfig.getColorRange());
-                    if (ret != 0) {
-                        // LiStartConnection() failed, so the caller is not expected
-                        // to stop the connection themselves. We need to release their
-                        // semaphore count for them.
-                        connectionAllowed.release();
-                        return;
-                    }
-                }
+    public void start(final AudioRenderer audioRenderer, final VideoDecoderRenderer videoDecoderRenderer,
+                      final NvConnectionListener connectionListener) {
+        new Thread(() -> {
+            String appName = context.streamConfig.getApp().getAppName();
+            try {
+                session.start(() -> prepareSession(videoDecoderRenderer, connectionListener, appName),
+                        () -> MoonBridge.setupBridge(videoDecoderRenderer, audioRenderer, connectionListener),
+                        this::startNative);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                connectionListener.stageFailed(appName, 0, 0);
             }
         }).start();
+    }
+
+    private boolean prepareSession(VideoDecoderRenderer videoDecoderRenderer,
+                                   NvConnectionListener listener, String appName) {
+        context.connListener = listener;
+        context.videoCapabilities = videoDecoderRenderer.getCapabilities();
+        listener.stageStarting(appName);
+
+        // /launch, /resume and /cancel have side effects. Loss of the
+        // acknowledgement does not mean that replaying them is safe.
+        String message;
+        int errorCode;
+        try {
+            if (!startApp()) {
+                if (session.preparing()) listener.stageFailed(appName, 0, 0);
+                return false;
+            }
+            if (!session.preparing()) return false;
+            listener.stageComplete(appName);
+            return true;
+        } catch (HostHttpResponseException e) {
+            message = e.getMessage();
+            errorCode = e.getErrorCode();
+        } catch (javax.net.ssl.SSLException e) {
+            message = "未能验证电脑的配对证书。";
+            errorCode = 401;
+        } catch (XmlPullParserException | IOException e) {
+            message = "未收到电脑的有效响应。请先检查会话状态再重新连接。";
+            errorCode = -408;
+        }
+        if (session.preparing()) {
+            listener.displayMessage(message);
+            listener.stageFailed(appName, 0, errorCode);
+        }
+        return false;
+    }
+
+    private int startNative() {
+        ByteBuffer ib = ByteBuffer.allocate(16);
+        ib.putInt(context.riKeyId);
+        return MoonBridge.startConnection(context.serverAddress.address,
+                context.serverAppVersion, context.serverGfeVersion, context.rtspSessionUrl,
+                context.serverCodecModeSupport,
+                context.negotiatedWidth, context.negotiatedHeight,
+                context.streamConfig.getRefreshRate(), context.streamConfig.getBitrate(),
+                context.negotiatedPacketSize, context.negotiatedRemoteStreaming,
+                context.streamConfig.getAudioConfiguration().toInt(),
+                context.streamConfig.getSupportedVideoFormats(),
+                context.streamConfig.getClientRefreshRateX100(),
+                context.riKey.getEncoded(), ib.array(),
+                context.videoCapabilities,
+                context.streamConfig.getColorSpace(),
+                context.streamConfig.getColorRange());
     }
 
     public void sendExecServerCmd(final int cmdId) {

@@ -1,4 +1,6 @@
+<!-- GridView owns row selection. A focusable child suppresses the entire row's tap and Enter events. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:descendantFocusability="blocksDescendants"
     android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical"
     android:background="@drawable/orbit_panel" android:foreground="?attr/selectableItemBackground"
     android:padding="12dp">
@@ -26,7 +28,7 @@
     </LinearLayout>
     <ImageButton android:id="@+id/orbit_pc_power"
         android:layout_width="48dp" android:layout_height="48dp"
-        android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false"
+        android:background="?attr/selectableItemBackgroundBorderless"
         android:src="@drawable/orbit_power" android:contentDescription="@string/orbit_power"
         android:tint="@color/orbit_muted" />
 </LinearLayout>

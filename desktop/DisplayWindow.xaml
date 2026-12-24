@@ -1,0 +1,36 @@
+<Window x:Class="Orbit.DisplayWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="Orbit  ·  桌面与虚拟屏" Width="554" SizeToContent="Height" WindowStartupLocation="CenterOwner"
+ ResizeMode="NoResize" ShowInTaskbar="False" Background="White" Foreground="{StaticResource Ink}"
+ FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="14" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+ <Window.Resources>
+  <Style x:Key="Note" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+   <Setter Property="Foreground" Value="{StaticResource Soft}"/>
+   <Setter Property="LineHeight" Value="23"/>
+   <Setter Property="Margin" Value="0,7,0,0"/>
+  </Style>
+ </Window.Resources>
+ <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+  <StackPanel Margin="30,24">
+   <DockPanel>
+    <Ellipse Width="9" Height="9" Fill="#F3550D" Margin="0,0,11,0"/>
+    <TextBlock Text="桌面与虚拟屏" FontWeight="SemiBold" FontSize="22"/>
+   </DockPanel>
+   <TextBlock x:Name="Summary" Style="{StaticResource Note}"/>
+   <Separator Margin="0,17,0,18" Background="#E7E7EB"/>
+   <TextBlock FontSize="16" FontWeight="SemiBold" Text="使用电脑当前屏幕"/>
+   <TextBlock Style="{StaticResource Note}" Text="在平板「画质调节」里选择「共享当前屏」，点「应用」再连接。Orbit 不会请求新增显示区域。电脑旁的人也能看到画面，屏幕比例不同时可能留黑边。"/>
+   <TextBlock Style="{StaticResource Note}" Text="若鼠标能移出屏幕，先在平板长按电脑，选择「退出串流」结束自己的旧会话，再重新连接。若仍有扩展区域，请检查 Windows 显示设置和 Apollo 的强制虚拟屏设置。"/>
+   <Separator Margin="0,18,0,18" Background="#E7E7EB"/>
+   <DockPanel>
+    <TextBlock DockPanel.Dock="Right" Name="Badge" FontSize="13" Foreground="{StaticResource Soft}"/>
+    <TextBlock FontSize="16" FontWeight="SemiBold" Text="临时虚拟桌面"/>
+   </DockPanel>
+   <TextBlock Style="{StaticResource Note}" Text="添加后，在平板「画质调节」里选择「虚拟扩展屏」，点「应用」再连接。串流时 Windows 会多出一个显示区域，鼠标和窗口可以移入。最后一台设备断开后，Apollo 会结束该桌面并请求移除虚拟屏。"/>
+   <TextBlock Name="Hint" Style="{StaticResource Note}"/>
+   <DockPanel LastChildFill="False" Margin="0,20,0,0">
+    <Button DockPanel.Dock="Right" x:Name="Change" Click="Apply" Style="{StaticResource primary}" IsEnabled="False"/>
+    <Button DockPanel.Dock="Right" IsCancel="True" Content="关闭" Padding="20,12" Margin="0,0,10,0"/>
+   </DockPanel>
+  </StackPanel>
+ </ScrollViewer>
+</Window>

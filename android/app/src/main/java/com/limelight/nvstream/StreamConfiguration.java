@@ -11,6 +11,8 @@ public class StreamConfiguration {
     public static final int STREAM_CFG_AUTO = 2;
     
     private NvApp app;
+    String expectedHost, observedUuid;
+    int observedId;
     private int width, height;
     private float refreshRate;
     private float launchRefreshRate;
@@ -35,6 +37,13 @@ public class StreamConfiguration {
     public static class Builder {
         private StreamConfiguration config = new StreamConfiguration();
         
+        public StreamConfiguration.Builder setObservedSession(String host, int id, String uuid) {
+            config.expectedHost = host;
+            config.observedId = id;
+            config.observedUuid = uuid;
+            return this;
+        }
+
         public StreamConfiguration.Builder setApp(NvApp app) {
             config.app = app;
             return this;

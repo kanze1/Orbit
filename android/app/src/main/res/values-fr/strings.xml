@@ -496,7 +496,7 @@
     <string name="title_checkbox_ultra_low_latency">Latence ultra faible (expérimental)</string>
     <string name="summary_checkbox_ultra_low_latency">Efficace uniquement pour SD8Gen2/8(s)Gen3/8Elite.</string>
     <string name="title_checkbox_use_virtual_display">Utiliser l\'affichage virtuel</string>
-    <string name="summary_checkbox_use_virtual_display">Utiliser l\'affichage virtuel par défaut.\nL\'affichage virtuel peut correspondre automatiquement à la résolution et au taux de rafraîchissement de votre appareil, offrant une expérience de streaming fluide.\nNécessite Apollo comme logiciel de streaming hôte.</string>
+    <string name="summary_checkbox_use_virtual_display">Désactivé, l’écran actuel est partagé et vos actions sont visibles sur le PC.\nActivé, le bureau Windows est étendu. Avant de vous connecter au bureau, activez Orbit Virtual Desktop dans les paramètres de gestion du PC.\nTerminez la session précédente avant de changer de mode.</string>
     <string name="title_checkbox_resume_without_confirm">Reprise rapide</string>
     <string name="summary_checkbox_resume_without_confirm">Ne pas afficher le menu de reprise lors du clic sur le bouton de reprise, reprendre l\'application immédiatement.</string>
     <string name="title_checkbox_enable_sticky_modifier_key_virtual_keyboard">Touches modificatrices adhésives</string>

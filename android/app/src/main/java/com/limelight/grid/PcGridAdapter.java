@@ -8,6 +8,7 @@ import android.widget.RelativeLayout;
 import android.widget.TextView;
 
 import com.limelight.PcView;
+import com.limelight.OrbitVpnService;
 import com.limelight.R;
 import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.nvstream.http.PairingManager;
@@ -59,11 +60,17 @@ public class PcGridAdapter extends GenericGridAdapter<PcView.ComputerObject> {
         TextView address = parentView.findViewById(R.id.orbit_pc_address);
         boolean online = obj.details.state == ComputerDetails.State.ONLINE;
         boolean paired = obj.details.pairState == PairingManager.PairState.PAIRED;
-        boolean canReconnect = obj.hasDirectRoute() && com.limelight.OrbitVpnService.hasProfile(context);
-        action.setText(canReconnect ? R.string.orbit_one_tap : online ? (paired ? R.string.orbit_connect : R.string.orbit_pair_manual)
-                : (obj.details.state == ComputerDetails.State.UNKNOWN ? R.string.orbit_checking : R.string.orbit_offline));
+        boolean canReconnect = !online && obj.hasDirectRoute() && OrbitVpnService.hasProfile(context, obj.details.uuid);
+        action.setText(online ? (paired ? R.string.orbit_connect : R.string.orbit_pair_manual)
+                : canReconnect ? R.string.orbit_one_tap
+                : obj.details.state == ComputerDetails.State.UNKNOWN ? R.string.orbit_checking : R.string.orbit_offline);
         action.setTextColor(context.getColor(online || canReconnect ? R.color.orbit_accent : R.color.orbit_muted));
-        address.setText(online && obj.details.activeAddress != null ? obj.details.activeAddress.address : "");
+        String route = online && obj.details.activeAddress != null ? obj.details.activeAddress.address : "";
+        if (!route.isEmpty() && paired && obj.details.serverCert != null) {
+            if (!OrbitVpnService.HOST.equals(route)) route = "局域网 · " + route;
+            else if (OrbitVpnService.isDirectReadyFor(obj.details.uuid)) route = "异地直连 · " + route;
+        }
+        address.setText(route);
         if (obj.details.state == ComputerDetails.State.ONLINE) {
             imgView.setAlpha(1.0f);
         }

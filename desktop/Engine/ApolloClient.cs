@@ -43,6 +43,7 @@ public sealed partial class ApolloClient : IDisposable
     {
         store = new AccountStore(storePath);
         encoderBackup = Path.ChangeExtension(storePath, ".nvenc.json");
+        desktopReceipt = Path.ChangeExtension(storePath, ".virtual-desktop.json");
         var handler = new HttpClientHandler
         {
             UseProxy = false,
@@ -229,11 +230,18 @@ public sealed partial class ApolloClient : IDisposable
         return await http.PostAsync(endpoint, content, ct);
     }
 
-    private static async Task<JsonObject> ReadResultAsync(HttpResponseMessage response, CancellationToken ct)
+    // GET /apps returns the application document directly, without the status
+    // envelope used by the other Apollo endpoints.
+    private static async Task<JsonObject> ReadObjectAsync(HttpResponseMessage response, CancellationToken ct)
     {
         if (response.StatusCode == HttpStatusCode.Unauthorized) throw new ApolloException("管理会话已失效，请重新登录。");
         if (!response.IsSuccessStatusCode) throw new ApolloException($"Apollo 拒绝了请求（HTTP {(int)response.StatusCode}）。");
-        var result = await response.Content.ReadFromJsonAsync<JsonObject>(ct) ?? throw new JsonException();
+        return await response.Content.ReadFromJsonAsync<JsonObject>(ct) ?? throw new JsonException();
+    }
+
+    private static async Task<JsonObject> ReadResultAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        var result = await ReadObjectAsync(response, ct);
         if (!Required<bool>(result, "status")) throw new ApolloException("Apollo 未能完成操作，请刷新设备列表。");
         return result;
     }

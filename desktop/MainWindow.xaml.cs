@@ -1,7 +1,7 @@
 using System;
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -14,8 +14,13 @@ namespace Orbit;
 public partial class MainWindow : Window
 {
     readonly ApolloClient client;
-    readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromSeconds(1) };
+    readonly DispatcherTimer clock = new(DispatcherPriority.Background);
+    static readonly TimeSpan PairingInterval = TimeSpan.FromSeconds(1);
+    static readonly TimeSpan MonitorInterval = TimeSpan.FromSeconds(5);
+    CancellationTokenSource? observation;
     ApolloStatus status = new(ApolloState.Offline, []);
+    DisplayTopology topology = new(0, 0, false);
+    ApolloStatus? renderedDevices;
     bool direct, busy, closed;
     string? selected;
     DateTimeOffset? expires;
@@ -37,19 +42,67 @@ public partial class MainWindow : Window
         };
         ApplyMotion(shell?.Options.Motion ?? MotionMode.Smooth);
         Machine.Text = Environment.MachineName;
-        Loaded += async (_, _) => await Run(LoadStatus, false);
+        Loaded += (_, _) => UpdateMonitoring();
+        IsVisibleChanged += (_, _) => UpdateMonitoring();
         Activated += (_, _) => Drawing.Animate();
         Deactivated += (_, _) => Drawing.Animate();
-        StateChanged += (_, _) => Drawing.Animate();
+        StateChanged += (_, _) => { Drawing.Animate(); UpdateMonitoring(); };
         Drawing.SizeChanged += (_, _) => Marker.Margin = new Thickness(Drawing.ActualWidth * .5 + Math.Min(Drawing.ActualWidth, Drawing.ActualHeight) * .192, 0, 0, 7);
-        Closed += (_, _) => { closed = true; HideCode(); if (shell == null) client.Dispose(); };
+        Closed += (_, _) => { closed = true; UpdateMonitoring(); HideCode(); if (shell == null) client.Dispose(); };
         Closing += (_, e) => { if (busy && !Body.IsEnabled) e.Cancel = true; };
-        clock.Tick += async (_, _) =>
+        clock.Tick += (_, _) => ObserveHost();
+    }
+
+    void UpdateMonitoring()
+    {
+        if (closed || !IsLoaded || !IsVisible || WindowState == WindowState.Minimized)
         {
-            if (expires == null) return;
-            UpdateTime();
-            if (expires != null && !busy) await Run(LoadStatus, false);
-        };
+            clock.Stop();
+            CancelObservation();
+            return;
+        }
+        if (clock.IsEnabled) return;
+        clock.Interval = expires == null ? MonitorInterval : PairingInterval;
+        clock.Start();
+        ObserveHost();
+    }
+
+    void CancelObservation()
+    {
+        var current = observation;
+        observation = null;
+        current?.Cancel();
+    }
+
+    // Passive reads never take the foreground operation slot. An explicit
+    // click cancels a pending read, so it cannot swallow input or paint stale data.
+    async void ObserveHost()
+    {
+        if (!clock.IsEnabled || closed) return;
+        UpdateTime();
+        if (busy || observation != null || OwnedWindows.Count != 0) return;
+        using var query = new CancellationTokenSource();
+        observation = query;
+        try { await LoadStatus(query.Token); }
+        catch (OperationCanceledException) when (query.IsCancellationRequested) { }
+        catch (Exception ex) when (App.Recoverable(ex))
+        {
+            if (!query.IsCancellationRequested) HostUnavailable(ex.Message);
+        }
+        finally { if (observation == query) observation = null; }
+    }
+
+    void HostUnavailable(string reason)
+    {
+        HideCode();
+        Action.IsEnabled = false;
+        Badge.Text = "状态未知";
+        Headline.Text = "无法检测串流服务";
+        Detail.Text = reason;
+        status = new(ApolloState.Offline, []);
+        topology = new(0, 0, false);
+        DisplayStatus(topology, -1);
+        RenderDevices();
     }
 
     void ToTray(object sender, RoutedEventArgs args) => shell?.Park();
@@ -64,7 +117,10 @@ public partial class MainWindow : Window
             return;
         }
         if (!closed && IsEnabled && Body.IsEnabled)
+        {
+            CancelObservation();
             new PowerWindow { Owner = this }.ShowDialog();
+        }
     }
 
     void Say(string message, bool error = false)
@@ -73,11 +129,12 @@ public partial class MainWindow : Window
         Notice.Foreground = (Brush)FindResource(error ? "Accent" : "Soft");
     }
 
-    async Task Run(Func<Task> work, bool block = true)
+    async Task Run(Func<Task> work)
     {
         if (busy || closed) return;
+        CancelObservation();
         busy = true;
-        if (block) Body.IsEnabled = false;
+        Body.IsEnabled = false;
         try { await work(); }
         catch (Win32Exception ex) when (ex.NativeErrorCode == 1223) { Say("已取消管理员授权。"); }
         catch (Exception ex) when (App.Recoverable(ex))
@@ -90,9 +147,11 @@ public partial class MainWindow : Window
         finally { busy = false; Body.IsEnabled = true; }
     }
 
-    async Task LoadStatus()
+    async Task LoadStatus(CancellationToken ct = default)
     {
-        var updated = await client.GetStatusAsync();
+        var displays = await Task.Run(DisplayTopology.Read, ct);
+        var updated = await client.GetStatusAsync(ct);
+        ct.ThrowIfCancellationRequested();
         if (closed) return;
         var added = updated.Devices.ExceptBy(status.Devices.Select(x => x.Uuid), x => x.Uuid).FirstOrDefault();
         if (expires != null && added != null)
@@ -101,6 +160,7 @@ public partial class MainWindow : Window
             Say(added.CanControl ? "设备已配对，可以在平板上打开桌面。" : "已配对。要允许控制，请在设备列表中授权。");
         }
         status = updated;
+        topology = displays;
         Render();
     }
 
@@ -135,7 +195,7 @@ public partial class MainWindow : Window
         Action.IsEnabled = true;
         (Headline.Text, Detail.Text, Action.Content) = status.State switch
         {
-            ApolloState.Offline when !ApolloSetup.Installed => ("让平板连上这台电脑", "首次使用需要安装随附的 Apollo 串流引擎和虚拟显示驱动。安装后即可生成配对码。", "安装串流引擎   →"),
+            ApolloState.Offline when !ApolloSetup.Installed => ("让平板连上这台电脑", "首次启用时从 GitHub 下载 Apollo，校验后安装串流引擎和虚拟显示驱动。安装后即可生成配对码。", "安装串流引擎   →"),
             ApolloState.Offline when ServiceStatus.Read("ApolloService").Stopped =>
                 ("串流服务已停止", "启动 Apollo 后，已配对的平板可以重新连接。原配对和组网密钥会保留。", "启动串流服务   →"),
             ApolloState.Offline => ("等待串流服务启动", "已安装 Apollo。请确认 Windows 服务 ApolloService 正在运行，然后重新检测。", "重新检测   →"),
@@ -146,6 +206,17 @@ public partial class MainWindow : Window
             _ when expires != null => ("用 Orbit 扫码配对", direct ? "二维码包含长期组网密钥，请勿转发。口令仅限本次配对，关闭直连可重置组网密钥。" : "让平板和电脑接入同一个局域网。在平板选择「扫码配对」，核对地址后确认。", "重新生成   ↻"),
             _ => ("添加一台平板", direct ? "用平板扫描直连码并同意 VPN 授权。直连码包含长期网络密钥，请勿转发。" : "让平板和电脑接入同一个局域网，用平板端 Orbit 扫描这台电脑的配对码。", "生成配对码   →")
         };
+        DisplayStatus(topology, ConnectedCount);
+        RenderDevices();
+    }
+
+    void RenderDevices()
+    {
+        // Keep keyboard focus and pressed buttons on unchanged rows across polls.
+        if (renderedDevices != null && renderedDevices.State == status.State &&
+            renderedDevices.Devices.SequenceEqual(status.Devices)) return;
+        renderedDevices = status;
+        bool paired = status.State == ApolloState.Ready;
         Count.Text = paired ? status.Devices.Count.ToString("D2") : "—";
         EmptyText.Visibility = ShowIf(status.Devices.Count == 0);
         EmptyText.Text = paired ? "还没有设备，生成配对码后使用平板扫描。" : "连接串流引擎后可管理设备权限。";
@@ -206,7 +277,7 @@ public partial class MainWindow : Window
         expires = code.ExpiresAt;
         Drawing.Visibility = Pause.Visibility = Marker.Visibility = Visibility.Collapsed;
         QrBox.Visibility = Visibility.Visible;
-        clock.Start();
+        clock.Interval = PairingInterval;
         UpdateTime();
         Say("配对口令 3 分钟有效。Apollo 会向首台配对设备授予全部权限，请仅让可信设备扫码。");
         Render();
@@ -214,7 +285,7 @@ public partial class MainWindow : Window
 
     void HideCode()
     {
-        clock.Stop();
+        if (expires != null) clock.Interval = MonitorInterval;
         expires = null; qrTarget = null; Qr.Source = null;
         QrBox.Visibility = Visibility.Collapsed;
         Drawing.Visibility = Pause.Visibility = Marker.Visibility = Visibility.Visible;

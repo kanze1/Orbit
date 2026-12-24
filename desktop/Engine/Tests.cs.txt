@@ -82,10 +82,13 @@ var device = new JsonObject {
     ["allow_client_commands"] = false, ["display_mode"] = "3200x2136x60"
 };
 var paired = true;
+var secondClient = new JsonObject { ["uuid"] = Guid.NewGuid().ToString(), ["name"] = "Second", ["connected"] = false, ["perm"] = 0u };
+bool multipleClients = false;
 app.MapGet("/api/clients/list", (HttpContext ctx) => {
     if (password == null) return Results.Redirect("/welcome", preserveMethod:true);
     if (session == null || ctx.Request.Headers.Cookie.ToString() != "auth=" + session) return Results.Unauthorized();
-    return Results.Json(new { status = true, named_certs = paired ? new[] { device } : Array.Empty<JsonObject>() });
+    var clients = multipleClients ? new[] { device, secondClient } : new[] { device };
+    return Results.Json(new { status = true, named_certs = paired ? clients : Array.Empty<JsonObject>() });
 });
 app.MapPost("/api/password", (JsonObject data) => {
     if (password != null || (string?)data["newUsername"] != "orbit" ||
@@ -120,12 +123,17 @@ var config = new JsonObject {
 };
 int writes = 0;
 bool rejectSave = false;
+int driverStatus = 0;
+string apolloVersion = "0.4.6";
+bool omitDriverStatus = false;
+Action? beforeRecheck = null;
 app.MapGet("/api/config", () => {
     var json = (JsonObject)config.DeepClone();
     json["platform"] = "windows";
-    json["version"] = "0.4.6";
-    json["vdisplayStatus"] = 0;
+    json["version"] = apolloVersion;
+    if (!omitDriverStatus) json["vdisplayStatus"] = driverStatus;
     json["status"] = true;
+    beforeRecheck?.Invoke();
     return Results.Json(json);
 });
 app.MapPost("/api/config", (JsonObject body) => {
@@ -135,6 +143,47 @@ app.MapPost("/api/config", (JsonObject body) => {
 app.MapPost("/api/clients/unpair", (JsonObject body) => {
     if (paired && (string?)body["uuid"] == uuid) { paired = false; return Results.Json(new { status = true }); }
     return Results.Json(new { status = false });
+});
+var desktop = new JsonObject {
+    ["name"] = "Desktop", ["uuid"] = Guid.NewGuid().ToString(), ["custom"] = 7, ["virtual-display"] = false
+};
+var originalDesktop = desktop.DeepClone();
+var applications = new JsonArray(desktop);
+var appDocument = new JsonObject {
+    ["version"] = 2, ["host_uuid"] = Guid.NewGuid().ToString(), ["host_name"] = "Test",
+    ["current_app"] = "", ["apps"] = applications
+};
+int appWrites = 0;
+bool skipWrite = false;
+bool loseSaveResponse = false;
+bool rejectDelete = false;
+app.MapGet("/api/apps", (HttpContext ctx) => {
+    if (ctx.Request.Headers.Cookie.ToString() != "auth=" + session) return Results.Unauthorized();
+    // This endpoint has no status envelope.
+    return Results.Json(appDocument);
+});
+app.MapPost("/api/apps", (HttpContext ctx, JsonObject body) => {
+    if (ctx.Request.Headers.Cookie.ToString() != "auth=" + session) return Results.Unauthorized();
+    appWrites++;
+    if (!skipWrite)
+    {
+        // migrate_apps merges on UUID. It preserves unknown app metadata.
+        int match = applications.IndexOf(System.Linq.Enumerable.FirstOrDefault(applications,
+            app => (string?)app!["uuid"] == (string?)body["uuid"]));
+        if (match >= 0) applications[match] = body;
+        else applications.Add(body);
+    }
+    if (loseSaveResponse) return Results.StatusCode(503);
+    return Results.Json(new {status = true});
+});
+app.MapPost("/api/apps/delete", (HttpContext ctx, JsonObject body) => {
+    if (ctx.Request.Headers.Cookie.ToString() != "auth=" + session) return Results.Unauthorized();
+    appWrites++;
+    if (rejectDelete) return Results.Json(new {status = false});
+    if (!skipWrite)
+        for (int i = applications.Count - 1; i >= 0; i--)
+            if ((string?)applications[i]!["uuid"] == (string?)body["uuid"]) applications.RemoveAt(i);
+    return Results.Json(new {status = true});
 });
 await app.StartAsync();
 int port = new Uri(System.Linq.Enumerable.Single(app.Urls)).Port;
@@ -187,9 +236,102 @@ try
     await host.SetAccessAsync(uuid, admin, limited);
     Check((uint)device["perm"]! == 0x031D0000 && !(bool)device["allow_client_commands"]!,
         "revoke desktop/gamepad/copy while preserving view/list, paste and unmanaged grants");
+    Check(await host.GetVirtualDesktopAsync() == new VirtualDesktopState(false, true, null),
+          "connected client blocks virtual desktop setup even when current_app is empty");
+    await MustFail(() => host.SetVirtualDesktopAsync(true), "preserve an active stream during setup");
     await host.DisconnectAsync(uuid);
     Check((await host.GetStatusAsync()).Devices[0].Connected == false, "disconnect active stream without unpairing");
     await MustFail(() => host.DisconnectAsync(uuid), "no stream to disconnect");
+
+    multipleClients = true;
+    secondClient["connected"] = true;
+    await MustFail(() => host.SetVirtualDesktopAsync(true), "protect a stream owned by a second client");
+    secondClient.Remove("connected");
+    await MustFail(() => host.SetVirtualDesktopAsync(true), "reject incomplete connection information");
+    multipleClients = false;
+    appDocument["current_app"] = (string?)desktop["uuid"];
+    await MustFail(() => host.SetVirtualDesktopAsync(true), "preserve a paused desktop");
+    appDocument.Remove("current_app");
+    await MustFail(() => host.SetVirtualDesktopAsync(true), "refuse unknown session state");
+    appDocument["current_app"] = "";
+    beforeRecheck = () => device["connected"] = true;
+    await MustFail(() => host.SetVirtualDesktopAsync(true), "recheck clients just before saving");
+    device["connected"] = false;
+    beforeRecheck = () => appDocument["current_app"] = (string?)desktop["uuid"];
+    await MustFail(() => host.SetVirtualDesktopAsync(true), "recheck paused app just before saving");
+    appDocument["current_app"] = "";
+    beforeRecheck = () => desktop["custom"] = 8;
+    await MustFail(() => host.SetVirtualDesktopAsync(true), "abort if an unrelated app changed");
+    desktop["custom"] = 7;
+    beforeRecheck = null;
+    driverStatus = -1;
+    Check((await host.GetVirtualDesktopAsync()).Conflict != null, "report driver failure before asking users to save");
+    await MustFail(() => host.SetVirtualDesktopAsync(true), "do not save without the virtual display driver");
+    driverStatus = 0;
+    omitDriverStatus = true;
+    await MustFail(() => host.SetVirtualDesktopAsync(true), "missing vdisplayStatus is not driver readiness");
+    omitDriverStatus = false;
+    apolloVersion = "0.4.5";
+    await MustFail(() => host.SetVirtualDesktopAsync(true), "never save using an unverified host version");
+    apolloVersion = "0.4.6";
+    appDocument["version"] = 1;
+    await MustFail(() => host.SetVirtualDesktopAsync(true), "never migrate legacy user applications");
+    appDocument["version"] = 2;
+    var other = new JsonObject {["uuid"] = Guid.NewGuid().ToString(), ["name"] = "orbit virtual desktop"};
+    applications.Add(other);
+    await MustFail(() => host.SetVirtualDesktopAsync(true), "do not replace a user app with the same name");
+    other["name"] = "User";
+    other["uuid"] = ApolloClient.VirtualDesktopUuid;
+    await MustFail(() => host.SetVirtualDesktopAsync(true), "do not replace a user app with the same UUID");
+    applications.Remove(other);
+    Check(appWrites == 0 && (await host.GetVirtualDesktopAsync()) == new VirtualDesktopState(false, false, null),
+          "failed preconditions are read only");
+    skipWrite = true;
+    await MustFail(() => host.SetVirtualDesktopAsync(true), "reject a successful response without saved app");
+    skipWrite = false;
+    loseSaveResponse = true;
+    await MustFail(() => host.SetVirtualDesktopAsync(true), "surface a lost acknowledgment after saving");
+    loseSaveResponse = false;
+    Check((await host.GetVirtualDesktopAsync()).Enabled, "recover persisted ownership after a lost save acknowledgment");
+    await host.SetVirtualDesktopAsync(true);
+    var managed = applications[1]!.AsObject();
+    Check(appWrites == 2 && applications.Count == 2 && (string?)managed["name"] == "Orbit Virtual Desktop" &&
+          (string?)managed["uuid"] == "1651D83D-2F4D-4C2F-97E4-11D9FCCB756A" &&
+          (bool)managed["virtual-display"]! && (bool)managed["terminate-on-pause"]! &&
+          !(bool)managed["allow-client-commands"]! && (bool)managed["exclude-global-prep-cmd"]! &&
+          (bool)managed["exclude-global-state-cmd"]! && !managed.ContainsKey("cmd") &&
+          !managed.ContainsKey("prep-cmd") && !managed.ContainsKey("state-cmd") && !managed.ContainsKey("detached"),
+          "create one app without scripts or inherited commands and end it on last disconnect");
+    managed["cmd"] = "user change";
+    await MustFail(() => host.SetVirtualDesktopAsync(false), "never remove a modified application");
+    managed.Remove("cmd");
+    var savedOwner = (string?)managed["orbit-owner"];
+    managed["orbit-owner"] = Guid.NewGuid().ToString();
+    await MustFail(() => host.SetVirtualDesktopAsync(false), "matching public UUID alone does not confer ownership");
+    managed["orbit-owner"] = savedOwner;
+    var originalHost = (string?)appDocument["host_uuid"];
+    appDocument["host_uuid"] = Guid.NewGuid().ToString();
+    await MustFail(() => host.SetVirtualDesktopAsync(false), "do not delete an app copied to another Apollo host");
+    appDocument["host_uuid"] = originalHost;
+    applications.Add(managed.DeepClone());
+    await MustFail(() => host.SetVirtualDesktopAsync(false), "refuse a duplicate managed app UUID");
+    applications.RemoveAt(2);
+    appDocument["current_app"] = ApolloClient.VirtualDesktopUuid;
+    await MustFail(() => host.SetVirtualDesktopAsync(false), "never interrupt an active virtual desktop");
+    appDocument["current_app"] = "";
+    Check(appWrites == 2, "conflicting entries and sessions block all deletes");
+    rejectDelete = true;
+    await MustFail(() => host.SetVirtualDesktopAsync(false), "reject explicit failed delete");
+    rejectDelete = false;
+    skipWrite = true;
+    await MustFail(() => host.SetVirtualDesktopAsync(false), "verify delete even after success acknowledgment");
+    skipWrite = false;
+    Check((await host.GetVirtualDesktopAsync()).Enabled, "failed deletion keeps ownership intact");
+    await host.SetVirtualDesktopAsync(false);
+    await host.SetVirtualDesktopAsync(false);
+    Check(appWrites == 5 && writes == 0 && applications.Count == 1 &&
+          JsonNode.DeepEquals(originalDesktop, applications[0]) && !(await host.GetVirtualDesktopAsync()).Enabled,
+          "remove only the owned virtual app, preserving all Desktop settings and global configuration");
 
     var initial = await host.ReadEncoderAsync();
     Check(initial.Current == new NvencSettings("2",null,null) && initial.Original == null, "read stored NVENC keys and implicit defaults");

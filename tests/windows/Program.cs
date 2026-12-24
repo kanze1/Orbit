@@ -139,6 +139,54 @@ class Checks
         }
         Call("Render");
         Snapshot(".build/offline013", 820, 590);
+        var monitor = (DispatcherTimer)typeof(MainWindow).GetField("clock", access).GetValue(window);
+        Call("UpdateMonitoring");
+        Assert(!monitor.IsEnabled, "a hidden dashboard does not poll Apollo");
+        new System.Windows.Interop.WindowInteropHelper(window).EnsureHandle();
+        var settings = window.BuildSettings();
+        var settingsPanel = (StackPanel)((ScrollViewer)settings.Content).Content;
+        TextBox credentials = null;
+        bool hasDisplayLink = false;
+        foreach (var control in settingsPanel.Children)
+        {
+            if (control is TextBox secret) credentials = secret;
+            if (control is Button { Content: "桌面与虚拟屏" }) hasDisplayLink = true;
+        }
+        Assert(hasDisplayLink && credentials is { Visibility: Visibility.Collapsed, IsUndoEnabled: false },
+            "settings expose a display action but keep management credentials hidden");
+        credentials.Text = "synthetic";
+        credentials.Visibility = Visibility.Visible;
+        settings.Close();
+        Assert(credentials.Text.Length == 0 && credentials.Visibility == Visibility.Collapsed,
+            "closing settings clears revealed credentials");
+        using (var background = new System.Threading.CancellationTokenSource())
+        {
+            typeof(MainWindow).GetField("observation", access).SetValue(window, background);
+            bool clicked = false;
+            Func<System.Threading.Tasks.Task> click = () => {
+                clicked = true;
+                return System.Threading.Tasks.Task.CompletedTask;
+            };
+            Call("Run", click);
+            Assert(background.IsCancellationRequested && clicked, "manual action preempts a passive refresh");
+        }
+        var screen = new DisplayWindow(new(2, 1, true), 0, new(true, true, null), null);
+        Assert(screen.Summary.Text.Contains("退出串流") && !screen.Change.IsEnabled &&
+            screen.Summary.Foreground == app.FindResource("Accent"), "warn about remaining virtual area and protect paused sessions");
+        Snapshot(".build/screens016", 540, 608, screen);
+        screen.Close();
+        screen = new DisplayWindow(new(0, 0, false), -1, null, "请先登录");
+        Assert(screen.Summary.Text.Contains("未知") && !screen.Change.IsEnabled, "unverified display and engine are not reported ready");
+        screen.Close();
+        screen = new DisplayWindow(new(1, 0, true), 0, new(false, false, "名称冲突"), null);
+        Assert(screen.Hint.Text == "名称冲突" && !screen.Change.IsEnabled, "do not offer to change a conflicting application");
+        screen.Close();
+        screen = new DisplayWindow(new(1, 0, true), 0, new(false, false, null), null);
+        Assert(screen.Change.IsEnabled && screen.Change.Content.ToString().Contains("添加"), "offer optional desktop only with an idle host");
+        screen.Close();
+        screen = new DisplayWindow(new(1, 0, true), 0, new(true, false, null), null);
+        Assert(screen.Change.IsEnabled && screen.Change.Content.ToString().Contains("移除"), "offer removal of idle managed desktop");
+        screen.Close();
         var power = new PowerWindow();
         power.RefreshStatus();
         var recovery = power.RecoveryPanel();
@@ -180,14 +228,23 @@ class Checks
         Assert(window.NetworkHint.IsVisible || window.NetworkHint.Visibility == Visibility.Visible, "WAN panel");
         window.Lan.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         typeof(MainWindow).GetField("status", access).SetValue(window, new ApolloStatus(ApolloState.Ready, [new(Guid.NewGuid().ToString(), "Pad", false, false)]));
+        typeof(MainWindow).GetField("topology", access).SetValue(window, new DisplayTopology(1, 0, true));
         Call("Render");
         Assert(window.Devices.Children.Count == 1, "device and permissions");
+        var row = window.Devices.Children[0];
+        Call("Render");
+        Assert(window.Devices.Children[0] == row, "polling does not replace unchanged device controls");
         // Public screenshots must never contain the build machine's network identity.
         window.Machine.Text = "STUDIO";
         window.Ip.Text = "192.168.50.10";
         window.Adapter.Text = "Ethernet";
         window.ApplyMotion(MotionMode.Smooth);
         Snapshot("dist/Orbit-Windows", 1000, 660);
+        Call("HostUnavailable", "Test");
+        Assert(window.Devices.Children.Count == 0 && !window.Action.IsEnabled &&
+            window.DisplaySummary.Text.Contains("未知"), "hide stale status after host verification failure");
+        typeof(MainWindow).GetField("status", access).SetValue(window, new ApolloStatus(ApolloState.Ready, []));
+        Call("Render");
         using (var shell = DesktopShell.Start(app, true))
         {
             Assert(shell != null && DesktopShell.Start(app, true) == null, "tray-only start and single instance");
@@ -208,12 +265,15 @@ class Checks
         }
         var fixtureCode = new PairingCode("art://192.168.20.5:47989?pin=9510&passphrase=" + fixture[..32] + "&name=PC", DateTimeOffset.UtcNow.AddMinutes(3));
         Call("ShowCode", fixtureCode);
+        Assert(!monitor.IsEnabled && monitor.Interval == TimeSpan.FromSeconds(1), "hidden QR panel sets a countdown rate without starting a timer");
         Assert(window.Qr.Source != null && window.Drawing.Visibility == Visibility.Collapsed, "QR replaces animation");
         Snapshot(".build/qr-ui-fixture", 846, 590);
         typeof(MainWindow).GetField("expires", access).SetValue(window, DateTimeOffset.UtcNow.AddSeconds(-1));
         Call("UpdateTime");
         Assert(window.Qr.Source == null && window.Drawing.Visibility == Visibility.Visible, "expiration clears QR");
+        Assert(monitor.Interval > TimeSpan.FromSeconds(1), "return to low-rate checks after QR expiry");
         window.Close();
+        Assert(!monitor.IsEnabled, "closing releases the monitoring timer");
         app.Shutdown();
     }
 }

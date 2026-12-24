@@ -174,7 +174,7 @@ public class PcView extends AppCompatActivity implements AdapterFragmentCallback
 
         findViewById(R.id.orbit_scan).setOnClickListener(v ->
                 scan.launch(new Intent(this, OrbitScanActivity.class)));
-        findViewById(R.id.orbit_direct).setOnClickListener(v -> OrbitDirect.manage(this, () -> onDirectReady(null)));
+        findViewById(R.id.orbit_direct).setOnClickListener(v -> OrbitDirect.manage(this, (uuid, key) -> onDirectReady(uuid, key, false)));
         findViewById(R.id.orbit_summary).setOnClickListener(v ->
                 OrbitQuickSettings.show(this, previewHost(), this::updateDisplaySummary));
         updateDisplaySummary();
@@ -330,12 +330,16 @@ public class PcView extends AppCompatActivity implements AdapterFragmentCallback
         return lan == null && OrbitVpnService.isDirectReady() ? OrbitVpnService.HOST : lan;
     }
 
+    void refreshCards() {
+        if (pcGridAdapter != null) pcGridAdapter.notifyDataSetChanged();
+    }
+
     void updateDisplaySummary() {
         TextView summary = findViewById(R.id.orbit_summary);
         if (summary == null) return;
         OrbitQuality quality = OrbitQuality.resolve(this, previewHost());
         PreferenceConfiguration prefs = quality.config;
-        summary.setText(getString(R.string.orbit_summary, quality.label(), prefs.width, prefs.height,
+        summary.setText(getString(R.string.orbit_summary, (prefs.useVirtualDisplay ? "虚拟扩展屏" : "共享当前屏") + " · " + quality.label(), prefs.width, prefs.height,
                 prefs.fps, quality.targetMbps()));
     }
 
@@ -360,7 +364,7 @@ public class PcView extends AppCompatActivity implements AdapterFragmentCallback
         findViewById(R.id.manuallyAddPc).setEnabled(!busy);
     }
 
-    private void onDirectReady(String expectedId) {
+    private void onDirectReady(String expectedId, String key, boolean openDesktop) {
         if (isDestroyed() || isFinishing() || connecting) return;
         ComputerManagerService.ComputerManagerBinder service = managerBinder;
         if (service == null) {
@@ -379,19 +383,25 @@ public class PcView extends AppCompatActivity implements AdapterFragmentCallback
                         : "已直连 " + linked.name + "，点击电脑打开桌面。";
             } catch (IOException | XmlPullParserException error) {
                 linked = null;
-                message = "无法确认电脑的配对信息。请检查电脑端服务，再扫描异地直连码。";
+                message = "未能验证原电脑。请检查网络、主机服务和配对状态，已保留原记录。";
             }
-            ComputerDetails result = linked;
+            ComputerDetails result = linked == null ? null : new ComputerDetails(linked);
             String notice = message;
             runOnUiThread(() -> {
                 if (isDestroyed() || isFinishing()) return;
                 setConnecting(false);
+                boolean verified = managerBinder == service && result != null &&
+                        OrbitVpnService.saveVerified(this, key, result);
                 startComputerUpdates();
                 if (inForeground && managerBinder == service) {
                     if (result != null) {
+                        if (!verified) {
+                            Toast.makeText(this, "直连状态已变化，请重新连接。", Toast.LENGTH_LONG).show();
+                            return;
+                        }
                         updateComputer(result);
                         updateDisplaySummary();
-                        if (expectedId != null && expectedId.equals(result.uuid)) {
+                        if (openDesktop && expectedId != null && expectedId.equals(result.uuid)) {
                             connectDesktop(result);
                             return;
                         }
@@ -423,7 +433,7 @@ public class PcView extends AppCompatActivity implements AdapterFragmentCallback
                     if (added && inForeground && managerBinder == service) {
                         // Pair with the scanned endpoint, never an address reported by an untrusted host.
                         details.activeAddress = target;
-                        doPair(details, invite.pin, invite.passphrase);
+                        doPair(details, invite.pin, invite.passphrase, invite.direct);
                     } else {
                         Toast.makeText(this, R.string.orbit_unreachable, Toast.LENGTH_LONG).show();
                     }
@@ -435,37 +445,86 @@ public class PcView extends AppCompatActivity implements AdapterFragmentCallback
         }, "Orbit lookup").start();
     }
 
-    // Use the live signed-in app list, never a guessed or cached launch ID.
+    // Use one pinned snapshot for the app list, the selected route and the launch.
     private void connectDesktop(ComputerDetails computer) {
         ComputerManagerService.ComputerManagerBinder service = managerBinder;
-        if (service == null || connecting) return;
+        if (connecting) return;
+        if (service == null || computer.activeAddress == null || computer.serverCert == null) {
+            Toast.makeText(this, "未找到已验证的配对记录，请检查电脑状态。", Toast.LENGTH_LONG).show();
+            return;
+        }
+        ComputerDetails saved = new ComputerDetails(computer);
+        boolean extended = PreferenceConfiguration.readPreferences(this).useVirtualDisplay;
         setConnecting(true);
         new Thread(() -> {
             try {
-                NvHTTP http = new NvHTTP(ServerHelper.getCurrentAddressFromComputer(computer), computer.httpsPort,
-                        service.getUniqueId(), computer.serverCert, PlatformBinding.getCryptoProvider(this));
-                NvApp desktop = http.getAppByName("Desktop");
+                NvHTTP http = new NvHTTP(saved.activeAddress, saved.httpsPort, service.getUniqueId(),
+                        saved.serverCert, PlatformBinding.getCryptoProvider(this));
+                ComputerDetails live = OrbitDesktop.verified(saved, http.getPinnedComputerDetails());
+                OrbitDesktop target = OrbitDesktop.choose(live, http.getAppList(), extended);
                 runOnUiThread(() -> {
                     if (isDestroyed() || isFinishing()) return;
                     setConnecting(false);
                     if (!inForeground || managerBinder != service) return;
-                    if (desktop == null || (computer.runningGameId != 0 && computer.runningGameId != desktop.getAppId())) {
-                        // Keep an existing app session intact and allow choosing the correct app.
-                        doAppList(computer, false, false);
-                        return;
-                    }
-                    boolean virtual = PreferenceConfiguration.readPreferences(this).useVirtualDisplay &&
-                            computer.vDisplaySupported && computer.vDisplayDriverReady;
-                    ServerHelper.doStart(this, desktop, computer, service, virtual);
+                    presentDesktop(service, live, target, extended);
                 });
             } catch (IOException | XmlPullParserException e) {
                 runOnUiThread(() -> {
                     if (isDestroyed() || isFinishing()) return;
                     setConnecting(false);
-                    Toast.makeText(this, R.string.orbit_desktop_error, Toast.LENGTH_LONG).show();
+                    if (!inForeground) return;
+                    if (e instanceof javax.net.ssl.SSLException) {
+                        Toast.makeText(this, "电脑证书或配对状态已变化，已停止连接。请在电脑旁核实。", Toast.LENGTH_LONG).show();
+                    } else Toast.makeText(this, R.string.orbit_desktop_error, Toast.LENGTH_LONG).show();
                 });
             }
         }, "Orbit desktop").start();
+    }
+
+    private void presentDesktop(ComputerManagerService.ComputerManagerBinder service,
+                                ComputerDetails live, OrbitDesktop target, boolean extended) {
+        Runnable launch = () -> {
+            if (isDestroyed() || isFinishing() || !inForeground || managerBinder != service) return;
+            ComputerDetails current = service.getComputer(live.uuid);
+            if (current == null || !live.serverCert.equals(current.serverCert) ||
+                    (OrbitVpnService.HOST.equals(live.activeAddress.address) && !OrbitVpnService.isDirectReadyFor(live.uuid))) {
+                Toast.makeText(this, "连接状态已变化，请重新选择电脑。", Toast.LENGTH_LONG).show();
+                return;
+            }
+            // The dedicated application owns creation and removal. Never request
+            // an unmanaged virtual output on an ordinary Desktop.
+            ServerHelper.doStart(this, target.app, live, service, false);
+        };
+        AlertDialog.Builder prompt = new AlertDialog.Builder(this).setNegativeButton("取消", null);
+        switch (target.action) {
+            case START:
+                launch.run();
+                return;
+            case CONFIRM_RESUME:
+                prompt.setTitle("继续已有的桌面会话？")
+                        .setMessage("电脑已有桌面会话。继续会沿用原屏幕，旧版创建的虚拟屏也会保留。若要切换，确认无人使用后长按电脑，选择「退出串流」，再重新连接。")
+                        .setPositiveButton("继续会话", (d, w) -> launch.run()).show();
+                return;
+            case CONFLICT:
+                prompt.setTitle("电脑已有其他会话")
+                        .setMessage("已保留当前会话。请在原设备上结束串流，或查看应用列表。")
+                        .setPositiveButton("查看应用", (d, w) -> doAppList(live, false, false)).show();
+                return;
+            case DRIVER:
+                prompt.setTitle("虚拟显示驱动未就绪").setMessage("请在电脑端检查 Apollo 虚拟显示驱动，或在左下角画质调节中选择共享当前屏。").show();
+                return;
+            case MISSING:
+                if (extended) {
+                    prompt.setTitle("尚未启用临时虚拟桌面")
+                            .setMessage("请在电脑端「管理设置 → 桌面与虚拟屏」添加临时虚拟桌面。也可以在平板左下角切回共享当前屏。").show();
+                    return;
+                }
+                break;
+            case AMBIGUOUS:
+                break;
+        }
+        prompt.setTitle("无法确定要打开的桌面").setMessage("请检查主机上的应用名称、设备权限与桌面配置。")
+                .setPositiveButton("查看应用", (d, w) -> doAppList(live, false, false)).show();
     }
 
     private void completeOnCreate() {
@@ -667,7 +726,12 @@ public class PcView extends AppCompatActivity implements AdapterFragmentCallback
         startComputerUpdates();
     }
 
-    private void doPair(final ComputerDetails computer, String otp, String passphrase) {
+    private void doPair(ComputerDetails computer, String otp, String passphrase) {
+        doPair(computer, otp, passphrase, null);
+    }
+
+    private void doPair(ComputerDetails source, String otp, String passphrase, String directKey) {
+        final ComputerDetails computer = new ComputerDetails(source);
         if (computer.state == ComputerDetails.State.OFFLINE || computer.activeAddress == null) {
             Toast.makeText(PcView.this, getResources().getString(R.string.pair_pc_offline), Toast.LENGTH_SHORT).show();
             return;
@@ -694,7 +758,7 @@ public class PcView extends AppCompatActivity implements AdapterFragmentCallback
                     httpConn = new NvHTTP(ServerHelper.getCurrentAddressFromComputer(computer),
                             computer.httpsPort, pairingService.getUniqueId(), computer.serverCert,
                             PlatformBinding.getCryptoProvider(PcView.this));
-                    if (computer.serverCert != null && httpConn.getPairState() == PairState.PAIRED) {
+                    if (computer.serverCert != null && httpConn.getPinnedComputerDetails().pairState == PairState.PAIRED) {
                         // A second route to the same, already-paired host needs no new identity.
                         message = null;
                         success = true;
@@ -737,13 +801,20 @@ public class PcView extends AppCompatActivity implements AdapterFragmentCallback
                             // Persist the server identity before launching the desktop. A fast transition
                             // into Game can stop discovery before the first post-pair poll.
                             computer.serverCert = pm.getPairedCert();
-                            success = pairingService.savePairing(computer);
-                            message = success ? null : getString(R.string.orbit_pair_storage_error);
+                            success = true;
+                            message = null;
                         }
                         else {
                             // Should be no other values
                             message = null;
                         }
+                    }
+                    if (success) {
+                        success = false;
+                        ComputerDetails live = OrbitDesktop.verified(computer, httpConn.getPinnedComputerDetails());
+                        computer.update(live);
+                        success = pairingService.savePairing(computer);
+                        if (!success) message = getString(R.string.orbit_pair_storage_error);
                     }
                 } catch (UnknownHostException e) {
                     message = getResources().getString(R.string.error_unknown_host);
@@ -766,8 +837,18 @@ public class PcView extends AppCompatActivity implements AdapterFragmentCallback
                             Toast.makeText(PcView.this, toastMessage, Toast.LENGTH_LONG).show();
                         }
 
+                        boolean paired = toastSuccess && managerBinder == pairingService;
+                        boolean verified = paired && (directKey == null ||
+                                OrbitVpnService.saveVerified(PcView.this, directKey, computer));
                         startComputerUpdates();
-                        if (toastSuccess && inForeground) connectDesktop(computer);
+                        if (paired) {
+                            if (!verified) {
+                                Toast.makeText(PcView.this, "直连已切换，未保存此网络。", Toast.LENGTH_LONG).show();
+                                return;
+                            }
+                            updateComputer(computer);
+                            if (inForeground) connectDesktop(computer);
+                        }
                     }
                 });
             }
@@ -854,6 +935,7 @@ public class PcView extends AppCompatActivity implements AdapterFragmentCallback
                     if (httpConn.getPairState() == PairState.PAIRED) {
                         httpConn.unpair();
                         if (httpConn.getPairState() == PairState.NOT_PAIRED) {
+                            runOnUiThread(() -> OrbitVpnService.forget(PcView.this, computer.uuid));
                             message = getResources().getString(R.string.unpair_success);
                         }
                         else {
@@ -958,11 +1040,11 @@ public class PcView extends AppCompatActivity implements AdapterFragmentCallback
                     return true;
                 }
 
-                // Display a confirmation dialog first
+                final ComputerDetails confirmed = new ComputerDetails(computer.details);
                 UiHelper.displayQuitConfirmationDialog(this, new Runnable() {
                     @Override
                     public void run() {
-                        ServerHelper.doQuit(PcView.this, computer.details,
+                        ServerHelper.doQuit(PcView.this, confirmed,
                                 new NvApp("app", null, 0, false), managerBinder, null);
                     }
                 }, null);
@@ -995,6 +1077,7 @@ public class PcView extends AppCompatActivity implements AdapterFragmentCallback
 
     private void removeComputer(ComputerDetails details) {
         managerBinder.removeComputer(details);
+        OrbitVpnService.forget(this, details.uuid);
 
         new DiskAssetLoader(this).deleteAssetsForComputer(details.uuid);
 
@@ -1070,12 +1153,12 @@ public class PcView extends AppCompatActivity implements AdapterFragmentCallback
                 ComputerObject computer = (ComputerObject) pcGridAdapter.getItem(pos);
                 if (computer.details.state == ComputerDetails.State.UNKNOWN ||
                     computer.details.state == ComputerDetails.State.OFFLINE) {
-                    String key = computer.hasDirectRoute() ? OrbitVpnService.saved(PcView.this) : null;
+                    String key = computer.hasDirectRoute() ? OrbitVpnService.saved(PcView.this, computer.details.uuid) : null;
                     if (key == null) {
                         openContextMenu(arg1);
                     } else {
                         String expected = computer.details.uuid;
-                        OrbitDirect.connect(PcView.this, key, () -> onDirectReady(expected));
+                        OrbitDirect.connect(PcView.this, key, () -> onDirectReady(expected, key, true));
                     }
                 } else if (computer.details.pairState != PairState.PAIRED) {
                     // Pair an unpaired machine by default

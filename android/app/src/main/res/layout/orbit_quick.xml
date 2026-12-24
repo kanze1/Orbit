@@ -7,6 +7,19 @@
             android:textSize="23sp" android:textColor="@color/orbit_title" android:fontFamily="sans-serif-medium"/>
         <TextView android:id="@+id/quick_target" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="5dp" android:textSize="13sp" android:textColor="@color/orbit_muted"/>
+        <RadioGroup android:id="@+id/quick_display" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:orientation="horizontal">
+            <RadioButton android:id="@+id/quick_shared" android:layout_width="0dp" android:layout_weight="1"
+                android:layout_height="wrap_content" android:minHeight="48dp"
+                android:text="共享当前屏" android:textColor="@color/orbit_title"/>
+            <RadioButton android:id="@+id/quick_virtual" android:layout_width="0dp" android:layout_weight="1"
+                android:layout_height="wrap_content" android:minHeight="48dp"
+                android:text="虚拟扩展屏" android:textColor="@color/orbit_title"/>
+        </RadioGroup>
+        <TextView android:id="@+id/quick_display_hint" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:accessibilityLiveRegion="polite" android:textSize="13sp" android:textColor="@color/orbit_muted"/>
+        <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginTop="12dp"
+            android:layout_marginBottom="4dp" android:background="#E4E4E7"/>
         <com.google.android.material.switchmaterial.SwitchMaterial
             android:id="@+id/quick_auto" android:layout_width="match_parent" android:layout_height="48dp"
             android:gravity="center_vertical" android:text="按连接方式自动切换"

@@ -120,6 +120,8 @@ import java.util.Objects;
 import java.util.Queue;
 import java.util.ArrayDeque;
 
+import org.xmlpull.v1.XmlPullParserException;
+import java.io.IOException;
 import java.io.ByteArrayInputStream;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -256,6 +258,8 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     public static final String EXTRA_APP_UUID = "AppUUID";
     public static final String EXTRA_APP_ID = "AppId";
     public static final String EXTRA_UNIQUEID = "UniqueId";
+    public static final String EXTRA_RUNNING_ID = "ObservedAppId";
+    public static final String EXTRA_RUNNING_UUID = "ObservedAppUuid";
     public static final String EXTRA_PC_UUID = "UUID";
     public static final String EXTRA_PC_NAME = "PcName";
     public static final String EXTRA_APP_HDR = "HDR";
@@ -726,6 +730,8 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                 .setVirtualDisplay(vDisplay)
                 .setResolutionScaleFactor(prefConfig.resolutionScaleFactor)
                 .setApp(app)
+                .setObservedSession(getIntent().getStringExtra(EXTRA_PC_UUID),
+                        getIntent().getIntExtra(EXTRA_RUNNING_ID, 0), getIntent().getStringExtra(EXTRA_RUNNING_UUID))
                 .setEnableUltraLowLatency(prefConfig.enableUltraLowLatency)
                 .setBitrate(prefConfig.bitrate)
                 .setEnableSops(prefConfig.enableSops)
@@ -3331,6 +3337,17 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     public void stageComplete(String stage) {
     }
 
+    private void quitConfirmedApp() {
+        try {
+            boolean done = OrbitDesktop.quitIfCurrent(httpConn, getIntent().getStringExtra(EXTRA_PC_UUID),
+                    appId, appUUID);
+            int message = done ? R.string.applist_quit_success : R.string.applist_quit_fail;
+            runOnUiThread(() -> Toast.makeText(this, getString(message) + " " + appName, Toast.LENGTH_LONG).show());
+        } catch (IOException | XmlPullParserException e) {
+            runOnUiThread(() -> Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show());
+        }
+    }
+
     private void stopConnection() {
         if (connecting || connected) {
             connecting = connected = false;
@@ -3348,16 +3365,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             // during the process of stopping this one.
             new Thread() {
                 public void run() {
-                    conn.stop();
-                    if (httpConn != null && quitOnStop) {
-                        try {
-                            sleep(1000);
-                            httpConn.quitApp();
-                            Game.this.runOnUiThread(() -> Toast.makeText(Game.this, Game.this.getResources().getString(R.string.applist_quit_success) + " " + appName, Toast.LENGTH_LONG).show());
-                        } catch (Exception e) {
-                            Game.this.runOnUiThread(() -> Toast.makeText(Game.this, e.getMessage(), Toast.LENGTH_LONG).show());
-                        }
-                    }
+                    conn.stop(quitOnStop && httpConn != null ? Game.this::quitConfirmedApp : null);
                 }
             }.start();
         }
@@ -3365,18 +3373,16 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
 
     @Override
     public boolean stageFailed(final String stage, final int portFlags, final int errorCode) {
-        // Perform a connection test if the failure could be due to a blocked port
-        // This does network I/O, so don't do it on the main thread.
-        final int portTestResult = MoonBridge.testClientConnectivity(ServerHelper.CONNECTION_TEST_SERVER, 443, portFlags);
-
-        if (errorCode == 0 && portFlags != 0 && (portTestResult == MoonBridge.ML_TEST_RESULT_INCONCLUSIVE || portTestResult == 0)) {
-            spinner.setMessage(getResources().getString(R.string.unlocking_or_starting));
-            return true;
-        }
+        // This callback may outlive the connecting UI. A failure is terminal:
+        // the host could already have acted on a timed-out session command.
+        final int portTestResult = portFlags == 0 || errorCode == -408 || Looper.myLooper() == Looper.getMainLooper()
+                ? MoonBridge.ML_TEST_RESULT_INCONCLUSIVE
+                : MoonBridge.testClientConnectivity(ServerHelper.CONNECTION_TEST_SERVER, 443, portFlags);
 
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
+                if (isFinishing() || isDestroyed()) return;
                 if (spinner != null) {
                     spinner.dismiss();
                     spinner = null;
@@ -3387,7 +3393,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                     LimeLog.severe(stage + " failed: " + errorCode);
 
                     // If video initialization failed and the surface is still valid, display extra information for the user
-                    if (stage.contains("video") && streamView.getHolder().getSurface().isValid()) {
+                    if (stage != null && stage.contains("video") && streamView != null && streamView.getHolder().getSurface().isValid()) {
                         Toast.makeText(Game.this, getResources().getText(R.string.video_decoder_init_failed), Toast.LENGTH_LONG).show();
                     }
 

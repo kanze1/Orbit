@@ -20,6 +20,7 @@ import java.net.Socket;
 import java.util.WeakHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.BiConsumer;
 
 /** A permission request and its pending pair are owned by the initiating activity. */
 final class OrbitDirect {
@@ -96,6 +97,7 @@ final class OrbitDirect {
     }
 
     private void cancel(Activity a) {
+        if (pending.get(a) != this) return;
         close(a);
         if (ownsTunnel) OrbitVpnService.disconnect(a);
     }
@@ -173,19 +175,26 @@ final class OrbitDirect {
         });
     }
 
-    static void manage(Activity activity, Runnable onReady) {
-        String key = OrbitVpnService.saved(activity);
+    static void manage(PcView activity, BiConsumer<String, String> onReady) {
+        OrbitDirectProfiles profiles = OrbitDirectProfiles.get(activity);
         boolean active = OrbitVpnService.isStarted();
+        String key = profiles.managedKey(OrbitVpnService.currentNetwork());
+        String expected = profiles.ownerOf(key);
+        Runnable verify = () -> onReady.accept(expected, key);
         AlertDialog.Builder b = new AlertDialog.Builder(activity).setTitle("异地直连")
             .setNeutralButton("连接设置", (d, w) -> settings(activity))
             .setNegativeButton("关闭", null);
         if (active) {
             b.setMessage("正在读取电脑链路…")
                 .setNegativeButton("断开", (d, w) -> OrbitVpnService.disconnect(activity));
-            if (key != null) b.setPositiveButton("重新检测", (d, w) -> connect(activity, key, onReady));
+            if (key != null) b.setPositiveButton("重新检测", (d, w) -> connect(activity, key, verify));
         } else if (key != null) {
-            b.setMessage("使用已保存的网络。公共节点只协助发现，视频只走 P2P。系统 VPN 将切换为 Orbit，仅路由本应用到这台电脑的流量。")
-                .setPositiveButton("连接", (d, w) -> connect(activity, key, onReady));
+            String action = expected == null ? "验证旧版网络" : "连接";
+            String intro = expected == null ? "旧版网络需先核对电脑的配对身份，验证后即可点对应卡片连接。" : "使用这台电脑已保存的网络。";
+            b.setMessage(intro + "公共节点只协助发现，视频只走 P2P。系统 VPN 将切换为 Orbit，仅路由本应用到这台电脑的流量。")
+                .setPositiveButton(action, (d, w) -> connect(activity, key, verify));
+        } else if (profiles.hasAny()) {
+            b.setMessage("请在「我的电脑」中点击要连接的那台电脑。每台电脑仅使用自己的直连网络。");
         } else {
             b.setMessage("在电脑端开启「异地直连」，再用平板扫描直连二维码。公共节点只协助发现，无法直连时不转发视频。");
         }
@@ -198,7 +207,7 @@ final class OrbitDirect {
         }
     }
 
-    private static void settings(Activity activity) {
+    private static void settings(PcView activity) {
         View panel = activity.getLayoutInflater().inflate(R.layout.orbit_link, null);
         Spinner idle = panel.findViewById(R.id.link_idle);
         Spinner mtu = panel.findViewById(R.id.link_mtu);
@@ -223,14 +232,14 @@ final class OrbitDirect {
         endpoint.setText(OrbitVpnService.customPeer(activity));
         AlertDialog dialog = new AlertDialog.Builder(activity).setTitle("连接设置").setView(panel)
                 .setNegativeButton("取消", null).setPositiveButton("保存", null).create();
-        if (OrbitVpnService.saved(activity) != null) dialog.setButton(AlertDialog.BUTTON_NEUTRAL,
-            "忘记网络", (android.content.DialogInterface.OnClickListener) (d,w) ->
-            new AlertDialog.Builder(activity).setTitle("断开并忘记网络？")
-                .setMessage("下次使用异地直连需要重新扫码。局域网配对仍保留。")
-                .setNegativeButton("取消", null).setPositiveButton("忘记网络", (confirm, which) -> {
-            OrbitVpnService.disconnect(activity);
-            OrbitVpnService.forget(activity);
-        }).show());
+        if (OrbitDirectProfiles.get(activity).hasAny()) dialog.setButton(AlertDialog.BUTTON_NEUTRAL,
+            "忘记全部网络", (android.content.DialogInterface.OnClickListener) (d,w) ->
+            new AlertDialog.Builder(activity).setTitle("断开并忘记全部直连网络？")
+                .setMessage("所有电脑下次使用异地直连都需重新扫码。局域网配对仍保留。")
+                .setNegativeButton("取消", null).setPositiveButton("忘记全部", (confirm, which) -> {
+                    OrbitVpnService.forget(activity);
+                    activity.refreshCards();
+                }).show());
         dialog.show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String peer = OrbitEndpoint.parse(endpoint.getText().toString().trim());

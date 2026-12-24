@@ -12,6 +12,7 @@ import androidx.annotation.RequiresApi;
 
 import com.limelight.AppView;
 import com.limelight.Game;
+import com.limelight.OrbitDesktop;
 import com.limelight.LimeLog;
 import com.limelight.R;
 import com.limelight.ShortcutTrampoline;
@@ -111,6 +112,8 @@ public class ServerHelper {
         gameIntent.putExtra(Game.EXTRA_APP_HDR, app.isHdrSupported());
         gameIntent.putExtra(Game.EXTRA_UNIQUEID, managerBinder.getUniqueId());
         gameIntent.putExtra(Game.EXTRA_PC_UUID, computer.uuid);
+        gameIntent.putExtra(Game.EXTRA_RUNNING_ID, computer.runningGameId);
+        gameIntent.putExtra(Game.EXTRA_RUNNING_UUID, computer.runningGameUUID);
         gameIntent.putExtra(Game.EXTRA_PC_NAME, computer.name);
         gameIntent.putExtra(Game.EXTRA_VDISPLAY, withVDisplay);
         gameIntent.putExtra(Game.EXTRA_SERVER_COMMANDS, (ArrayList<String>) computer.serverCommands);
@@ -186,89 +189,36 @@ public class ServerHelper {
         }).start();
     }
 
-    public static void doQuit(final Activity parent,
-                              final NvHTTP httpConn,
-                              final String appName,
-                              final Runnable onComplete,
-                              final Runnable onFail
-    ) {
-        parent.runOnUiThread(() -> Toast.makeText(parent, parent.getResources().getString(R.string.applist_quit_app) + " " + appName + "...", Toast.LENGTH_SHORT).show());
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-                String message;
-                boolean failed = false;
-                try {
-                    if (httpConn.quitApp()) {
-                        message = parent.getResources().getString(R.string.applist_quit_success) + " " + appName;
-                    } else {
-                        message = parent.getResources().getString(R.string.applist_quit_fail) + " " + appName;
-                    }
-                } catch (HostHttpResponseException e) {
-                    failed = true;
-                    if (e.getErrorCode() == 599) {
-                        message = "This session wasn't started by this device," +
-                                " so it cannot be quit. End streaming on the original " +
-                                "device or the PC itself. (Error code: "+e.getErrorCode()+")";
-                    }
-                    else {
-                        message = e.getMessage();
-                    }
-                } catch (UnknownHostException e) {
-                    failed = true;
-                    message = parent.getResources().getString(R.string.error_unknown_host);
-                } catch (FileNotFoundException e) {
-                    failed = true;
-                    message = parent.getResources().getString(R.string.error_404);
-                } catch (IOException | XmlPullParserException e) {
-                    failed = true;
-                    message = e.getMessage();
-                    e.printStackTrace();
-                } finally {
-                    if (failed) {
-                        if (onFail != null) {
-                            onFail.run();
-                        }
-                    } else {
-                        if (onComplete != null) {
-                            onComplete.run();
-                        }
-                    }
-                }
-
-                final String toastMessage = message;
-                parent.runOnUiThread(() -> Toast.makeText(parent, toastMessage, Toast.LENGTH_LONG).show());
+    public static void doQuit(Activity parent, ComputerDetails computer, NvApp app,
+                              ComputerManagerService.ComputerManagerBinder managerBinder, Runnable onComplete) {
+        String appName = app.getAppName();
+        Toast.makeText(parent, parent.getString(R.string.applist_quit_app) + " " + appName + "...", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            String message;
+            try {
+                if (managerBinder == null) throw new IOException(parent.getString(R.string.error_manager_not_running));
+                NvHTTP http = new NvHTTP(getCurrentAddressFromComputer(computer), computer.httpsPort,
+                        managerBinder.getUniqueId(), computer.serverCert, PlatformBinding.getCryptoProvider(parent));
+                boolean done = OrbitDesktop.quitIfCurrent(http, computer.uuid,
+                        computer.runningGameId, computer.runningGameUUID);
+                message = parent.getString(done ? R.string.applist_quit_success : R.string.applist_quit_fail) + " " + appName;
+            } catch (HostHttpResponseException e) {
+                message = e.getErrorCode() == 599 ? "请在发起串流的设备或电脑上结束会话。" : e.getMessage();
+            } catch (UnknownHostException e) {
+                message = parent.getString(R.string.error_unknown_host);
+            } catch (FileNotFoundException e) {
+                message = parent.getString(R.string.error_404);
+            } catch (IOException | XmlPullParserException e) {
+                message = e.getMessage();
             }
-        }).start();
-
-    }
-
-    public static void doQuit(final Activity parent,
-                              final ComputerDetails computer,
-                              final NvApp app,
-                              final ComputerManagerService.ComputerManagerBinder managerBinder,
-                              final Runnable onComplete
-    ) {
-        try {
-            NvHTTP httpConn = new NvHTTP(
-                    ServerHelper.getCurrentAddressFromComputer(computer),
-                    computer.httpsPort,
-                    managerBinder.getUniqueId(),
-                    computer.serverCert,
-                    PlatformBinding.getCryptoProvider(parent)
-            );
-            doQuit(
-                    parent,
-                    httpConn,
-                    app.getAppName(),
-                    onComplete,
-                    null
-            );
-        } catch (Exception e) {
-            e.printStackTrace();
-
-            final String toastMessage = e.getMessage();
-            parent.runOnUiThread(() -> Toast.makeText(parent, toastMessage, Toast.LENGTH_LONG).show());
-        }
+            String result = message;
+            parent.runOnUiThread(() -> {
+                // Even a failed or timed-out command must unfreeze the app list.
+                if (onComplete != null) onComplete.run();
+                if (!parent.isDestroyed() && !parent.isFinishing()) {
+                    Toast.makeText(parent, result, Toast.LENGTH_LONG).show();
+                }
+            });
+        }, "Orbit quit").start();
     }
 }

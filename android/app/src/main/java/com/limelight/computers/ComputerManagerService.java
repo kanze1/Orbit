@@ -100,7 +100,7 @@ public class ComputerManagerService extends Service {
 
         // Poll the machine
         try {
-            if (!pollComputer(details)) {
+            if (!pollComputer(details, newPc)) {
                 if (!newPc && offlineCount < pollTriesBeforeOffline) {
                     // Return without calling the listener
                     releaseLocalDatabaseReference();
@@ -328,9 +328,12 @@ public class ComputerManagerService extends Service {
                 synchronized (pollingTuples) {
                     ComputerDetails saved = getComputer(paired.uuid);
                     if (saved == null) return false;
-                    saved.serverCert = paired.serverCert;
-                    invalidateStateForComputer(saved.uuid);
-                    return dbManager.updateComputer(saved);
+                    if (saved.serverCert != null && !saved.serverCert.equals(paired.serverCert)) return false;
+                    ComputerDetails merged = new ComputerDetails(saved);
+                    merged.update(paired);
+                    if (!dbManager.updateComputer(merged)) return false;
+                    saved.update(merged);
+                    return true;
                 }
             } finally {
                 releaseLocalDatabaseReference();
@@ -447,14 +450,14 @@ public class ComputerManagerService extends Service {
 
         // We cannot use runPoll() here because it will attempt to persist the state of the machine
         // in the database, which would be bad because we don't have our pinned cert loaded yet.
-        if (pollComputer(fakeDetails)) {
+        if (pollComputer(fakeDetails, true)) {
             // See if we have record of this PC to pull its pinned cert
             synchronized (pollingTuples) {
                 for (PollingTuple tuple : pollingTuples) {
                     if (tuple.computer.uuid.equals(fakeDetails.uuid)) {
                         fakeDetails.serverCert = tuple.computer.serverCert;
                         // LAN rediscovery must not hide an active, previously verified route.
-                        if (fakeDetails.manualAddress == null && OrbitVpnService.isDirectReady()) {
+                        if (fakeDetails.manualAddress == null && OrbitVpnService.isDirectReadyFor(fakeDetails.uuid)) {
                             fakeDetails.manualAddress = tuple.computer.manualAddress;
                         }
                         break;
@@ -537,10 +540,10 @@ public class ComputerManagerService extends Service {
 
             // Every private network uses the same virtual address. A scan or a
             // later poll must prove the same identity as a saved reconnect.
-            boolean pinnedDirect = details.serverCert != null && OrbitVpnService.HOST.equals(address.address);
-            ComputerDetails newDetails = pinnedDirect ? http.getPinnedComputerDetails()
-                    : http.getComputerDetails(isLikelyOnline);
-            if (pinnedDirect && newDetails.pairState != PairingManager.PairState.PAIRED) return null;
+            ComputerDetails newDetails = details.serverCert == null ? http.getComputerDetails(isLikelyOnline)
+                    : http.getPinnedComputerDetails(isLikelyOnline);
+            if (details.serverCert != null && OrbitVpnService.HOST.equals(address.address)
+                    && newDetails.pairState != PairingManager.PairState.PAIRED) return null;
 
             // Check if this is the PC we expected
             if (newDetails.uuid == null) {
@@ -563,7 +566,7 @@ public class ComputerManagerService extends Service {
         }
     }
 
-    static ComputerDetails fromRoute(ComputerDetails response, ComputerDetails.AddressTuple endpoint) {
+    public static ComputerDetails fromRoute(ComputerDetails response, ComputerDetails.AddressTuple endpoint) {
         response.activeAddress = endpoint;
         // Apollo reports the MAC of the adapter that received this request.
         // A tunnel response must never replace the physical NIC saved for WoL.
@@ -588,8 +591,11 @@ public class ComputerManagerService extends Service {
         return probes.submit(() -> tryPollIp(pc, route));
     }
 
-    private ComputerDetails parallelPollPc(ComputerDetails details) throws InterruptedException {
-        ComputerDetails.AddressTuple[] routes = pollAddresses(details, OrbitVpnService.isDirectReady());
+    private ComputerDetails parallelPollPc(ComputerDetails details, boolean discovering) throws InterruptedException {
+        // The same tunnel IP is reused by every host. Until pin verification succeeds
+        // on that tunnel only an explicit discovery request may probe it.
+        ComputerDetails.AddressTuple[] routes = pollAddresses(details, discovering ?
+                OrbitVpnService.isDirectReady() : OrbitVpnService.isDirectReadyFor(details.uuid));
         Future<ComputerDetails> preferred, alternate;
         synchronized (probes) {
             if (routes[0] == null || probes.isShutdown()) return null;
@@ -607,8 +613,8 @@ public class ComputerManagerService extends Service {
         }
     }
 
-    private boolean pollComputer(ComputerDetails details) throws InterruptedException {
-        ComputerDetails polledDetails = parallelPollPc(details);
+    private boolean pollComputer(ComputerDetails details, boolean discovering) throws InterruptedException {
+        ComputerDetails polledDetails = parallelPollPc(details, discovering);
 
         if (polledDetails != null) {
             details.update(polledDetails);

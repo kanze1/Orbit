@@ -3,7 +3,7 @@
  Background="White" Foreground="{StaticResource Ink}" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="14"
  UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
  <ScrollViewer Background="White" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-  <Grid Margin="42,19,38,24" MaxWidth="1280">
+  <Grid Margin="42,19,38,14" MaxWidth="1280">
    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
    <Border BorderBrush="#E7E7EB" BorderThickness="0,0,0,1" Padding="0,0,0,15">
     <DockPanel>
@@ -19,7 +19,7 @@
    </Border>
    <Grid Grid.Row="1" Name="Body" MinHeight="435" Margin="0,8,0,0">
     <Grid.ColumnDefinitions><ColumnDefinition Width="0.93*"/><ColumnDefinition Width="1.07*"/></Grid.ColumnDefinitions>
-    <StackPanel VerticalAlignment="Center" Margin="0,8,6,24">
+    <StackPanel VerticalAlignment="Center" Margin="0,0,6,8">
      <TextBlock FontFamily="Times New Roman" FontSize="108" Margin="-4,0,0,4" Text="ORBIT"/>
      <Border BorderThickness="0,0,0,1" BorderBrush="#E7E7EB" Margin="0,0,0,21">
       <StackPanel Orientation="Horizontal">
@@ -39,10 +39,14 @@
       <Button x:Name="ChangeIp" Content="切换" Padding="10,4" Click="SelectAddress" Visibility="Collapsed"/>
      </StackPanel>
      <TextBlock x:Name="NetworkHint" Visibility="Collapsed" FontSize="13" Foreground="{StaticResource Soft}" LineHeight="21"/>
-     <WrapPanel Margin="0,24,0,0">
+     <WrapPanel Margin="0,20,0,0">
       <Button Name="Action" Style="{StaticResource primary}" IsEnabled="False" Click="Act" Content="检测中" Margin="0,0,10,4"/>
       <Button Name="Disable" Click="DisableDirect" Padding="12,10" Content="关闭并重置密钥" Visibility="Collapsed" VerticalAlignment="Center"/>
      </WrapPanel>
+     <DockPanel Margin="0,12,0,0">
+      <Button DockPanel.Dock="Left" Click="DisplaySettings" Content="屏幕设置  →" Padding="0,5,12,5" FontSize="13" Background="Transparent" ToolTip="桌面与虚拟屏"/>
+      <TextBlock x:Name="DisplaySummary" Text="正在检查显示状态" Foreground="{StaticResource Soft}" FontSize="13" LineHeight="20"/>
+     </DockPanel>
     </StackPanel>
     <Grid Grid.Column="1" Height="440" Margin="4,0,-8,0">
      <o:Trajectory x:Name="Drawing"/>
@@ -58,7 +62,7 @@
      </StackPanel>
     </Grid>
    </Grid>
-   <Border Grid.Row="2" BorderBrush="#E7E7EB" BorderThickness="0,1,0,1" Padding="0,16,0,16">
+   <Border Grid.Row="2" BorderBrush="#E7E7EB" BorderThickness="0,1,0,1" Padding="0,12,0,12">
     <Grid>
      <Grid.ColumnDefinitions><ColumnDefinition Width="165"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
      <StackPanel Orientation="Horizontal" VerticalAlignment="Top">
@@ -69,8 +73,8 @@
      <StackPanel Grid.Column="1" Name="Devices"/>
     </Grid>
    </Border>
-   <DockPanel Grid.Row="3" Margin="0,18,0,0">
-    <Button DockPanel.Dock="Right" Click="Licenses" Content="开源许可   /   0.1.5" FontSize="12" Foreground="{StaticResource Soft}" Background="Transparent" Padding="6,4" Margin="12,0,0,0"/>
+   <DockPanel Grid.Row="3" Margin="0,12,0,0">
+    <Button DockPanel.Dock="Right" Click="Licenses" Content="开源许可   /   0.1.6" FontSize="12" Foreground="{StaticResource Soft}" Background="Transparent" Padding="6,4" Margin="12,0,0,0"/>
     <TextBlock Name="Notice" FontSize="13" Foreground="{StaticResource Soft}" Text="视频在设备之间直接传输。"/>
    </DockPanel>
   </Grid>

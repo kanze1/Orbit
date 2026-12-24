@@ -54,7 +54,7 @@ final class OrbitRecoveryClient {
                 if (computer.manualAddress == null || !OrbitVpnService.HOST.equals(computer.manualAddress.address)) {
                     throw new IOException("这台电脑还没有保存异地直连地址。");
                 }
-                String key = OrbitVpnService.saved(context);
+                String key = OrbitVpnService.saved(context, computer.uuid);
                 if (key == null || OrbitVpnService.stageFor(key) != OrbitVpnService.DIRECT) {
                     throw new IOException("尚未建立与电脑的 P2P 直连。");
                 }

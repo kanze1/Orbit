@@ -104,6 +104,7 @@ public partial class MainWindow
     {
         if (busy) return;
         var dialog = BuildSettings();
+        CancelObservation();
         dialog.ShowDialog();
     }
     internal Window BuildSettings()
@@ -155,6 +156,9 @@ public partial class MainWindow
         box.Children.Add(discovery);
         box.Children.Add(new TextBlock { Text = "Apollo 本机管理", FontWeight = FontWeights.SemiBold, FontSize = 20 });
         box.Children.Add(new TextBlock { Text = "网页登录会替换当前管理会话。调整配置后，请回到 Orbit 重新登录。", Margin = new Thickness(0, 12, 0, 18) });
+        var screens = new Button { Content = "桌面与虚拟屏", Margin = new Thickness(0,0,0,10) };
+        screens.Click += (_, _) => { dialog.Close(); OpenDisplaySettings(); };
+        box.Children.Add(screens);
         var web = new Button { Content = "打开本机管理页", IsEnabled = ApolloSetup.Installed };
         web.Click += async (_, _) => { dialog.Close(); await Run(() => { Process.Start(new ProcessStartInfo("https://localhost:47990/") { UseShellExecute = true }); return Task.CompletedTask; }); };
         box.Children.Add(web);
@@ -162,18 +166,33 @@ public partial class MainWindow
         encoder.Click += (_, _) => { dialog.Close(); OpenEncoderOptions(); };
         box.Children.Add(encoder);
         var reveal = new Button { Content = "显示本机保存的管理凭据", Margin = new Thickness(0, 10, 0, 0) };
+        var credentials = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed,
+            Margin = new Thickness(0, 12, 0, 0), Padding = new Thickness(8), IsUndoEnabled = false };
+        void Conceal()
+        {
+            credentials.Clear();
+            credentials.Visibility = Visibility.Collapsed;
+            reveal.Content = "显示本机保存的管理凭据";
+        }
+        dialog.Closed += (_, _) => Conceal();
         reveal.Click += (_, _) =>
         {
+            if (credentials.Visibility == Visibility.Visible) { Conceal(); return; }
+            if (MessageBox.Show(dialog, "将明文显示 Apollo 管理账户和密码。请确保无人旁观，并先停止共享屏幕。继续显示？",
+                "Orbit · 管理凭据", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
             try
             {
                 var account = client.ReadCredentials();
                 if (account == null) { reveal.Content = "还没有保存的凭据"; return; }
-                box.Children.Add(new TextBox { Text = account.Value.Username + Environment.NewLine + account.Value.Password, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0), Padding = new Thickness(8) });
-                reveal.Visibility = Visibility.Collapsed;
+                credentials.Text = account.Value.Username + Environment.NewLine + account.Value.Password;
+                credentials.Visibility = Visibility.Visible;
+                reveal.Content = "隐藏管理凭据";
+                credentials.BringIntoView();
             }
             catch (Exception ex) when (App.Recoverable(ex)) { MessageBox.Show(dialog, ex.Message, "Orbit"); }
         };
         box.Children.Add(reveal);
+        box.Children.Add(credentials);
         return dialog;
     }
 

@@ -1,6 +1,6 @@
-# Orbit 0.1.5 · Windows 组件与源码
+# Orbit 0.1.6 · Windows 组件与源码
 
-© 2026 kanze1。2026-12-22 修改安装流程和许可入口。Orbit 自有代码以 GNU GPL 第 3 版分发，不提供担保。安装目录的 Notices 中提供 Orbit-GPL-3.0.txt 和第三方声明。[对应源码与构建脚本](https://github.com/kanze1/Orbit/tree/v0.1.5)可以免费获取。各上游组件保留其原许可。
+© 2026 kanze1。2026-12-25 增加屏幕状态与临时虚拟桌面管理。Orbit 自有代码以 GNU GPL 第 3 版分发，不提供担保。安装目录的 Notices 中提供 Orbit-GPL-3.0.txt 和第三方声明。对应源码与构建脚本随安装包提供，见 Orbit-Source-0.1.6.zip。各上游组件保留其原许可。
 
 ## 随 Windows 安装包分发
 
@@ -13,7 +13,7 @@
 
 ## 用户首次启用时独立下载
 
-Windows 安装包不含下列程序或驱动。确认安装串流引擎或启用直连后，Orbit 从对应项目的 GitHub Release 下载原包，核对长度与 SHA-256。未通过时会停止。旧版本留下且通过校验的组件可继续使用。直连 ZIP 只取下列两个程序和 Wintun，并分别核对哈希。下载和验证规则见 [UpstreamPackage.cs](https://github.com/kanze1/Orbit/blob/v0.1.5/desktop/Engine/UpstreamPackage.cs)、[ApolloSetup.cs](https://github.com/kanze1/Orbit/blob/v0.1.5/desktop/Engine/ApolloSetup.cs) 和 [DirectNetwork.cs](https://github.com/kanze1/Orbit/blob/v0.1.5/desktop/DirectNetwork.cs)。
+Windows 安装包不含下列程序或驱动。确认安装串流引擎或启用直连后，Orbit 从对应项目的 GitHub Release 下载原包，核对长度与 SHA-256。未通过时会停止。旧版本留下且通过校验的组件可继续使用。直连 ZIP 只取下列两个程序和 Wintun，并分别核对哈希。下载和验证规则见 [UpstreamPackage.cs](../desktop/Engine/UpstreamPackage.cs)、[ApolloSetup.cs](../desktop/Engine/ApolloSetup.cs) 和 [DirectNetwork.cs](../desktop/DirectNetwork.cs)。
 
 | 组件 | 上游下载及源码 | 参考声明 |
 | --- | --- | --- |
@@ -21,7 +21,7 @@ Windows 安装包不含下列程序或驱动。确认安装串流引擎或启用
 | EasyTier 2.6.4 的 `easytier-core.exe`、`easytier-cli.exe` | [上游发布](https://github.com/EasyTier/EasyTier/releases/tag/v2.6.4) · [对应版本源码](https://github.com/EasyTier/EasyTier/tree/8428a89d2dabc94c97d370ec607c6ca142473626) | [LGPL v3](EasyTier-LGPL3.txt) 和 [GPL v3](Apollo-GPL3.txt) |
 | Wintun 0.14.1 amd64 原版 `wintun.dll` | [WireGuard LLC 预编译包](https://www.wintun.net/builds/wintun-0.14.1.zip) | [预编译文件许可](Wintun.txt) |
 
-Apollo 的安装程序会管理相应的虚拟显示驱动、证书和手柄驱动。详见[安装范围](https://github.com/kanze1/Orbit/blob/v0.1.5/desktop/Engine/README.md)。Android 包内链接的 EasyTier 库另见 Android 分发说明。
+Apollo 的安装程序会管理相应的虚拟显示驱动、证书和手柄驱动。详见[安装范围](../desktop/Engine/README.md)。Android 包内链接的 EasyTier 库另见 Android 分发说明。
 
 ## Apollo NOTICE
 

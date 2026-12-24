@@ -46,7 +46,10 @@ public class PreferenceConfiguration {
     static final String METERED_BITRATE_PREF_STRING = "seekbar_metered_bitrate_kbps";
     private static final String ENABLE_ULTRA_LOW_LATENCY_PREF_STRING = "checkbox_ultra_low_latency";
     private static final String ENFORCE_DISPLAY_MODE_PREF_STRING = "checkbox_enforce_display_mode";
-    private static final String USE_VIRTUAL_DISPLAY_PREF_STRING = "checkbox_use_virtual_display";
+    static final String USE_VIRTUAL_DISPLAY_PREF_STRING = "checkbox_use_virtual_display";
+    private static final String LEGACY_ORBIT_INITIALIZED = "orbit_initialized";
+    private static final String ORBIT_DEFAULTS_VERSION = "orbit_defaults_version";
+    private static final int SHARED_DISPLAY_DEFAULTS = 2;
     private static final String AUTO_INVERT_VIDEO_RESOLUTION_PREF_STRING = "checkbox_auto_invert_video_resolution";
     private static final String RESOLUTION_SCALE_FACTOR_PREF_STRING = "seekbar_resolution_scale_factor";
     private static final String RESUME_WITHOUT_CONFIRM_PREF_STRING = "checkbox_resume_without_confirm";
@@ -680,20 +683,32 @@ public class PreferenceConfiguration {
                 Build.FINGERPRINT.contains("PPR1.180610.011/4079208_2235.1395");
     }
 
+    // Orbit through 0.1.5 wrote true even when the user never selected a virtual
+    // display. There is no way to distinguish the two in base preferences. Retire
+    // the old initialization marker atomically and leave profile overrides alone.
+    public static void migrateOrbitDefaults(Context context) {
+        SharedPreferences prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context);
+        if (!prefs.getBoolean(LEGACY_ORBIT_INITIALIZED, false)) return;
+        prefs.edit()
+                .remove(LEGACY_ORBIT_INITIALIZED)
+                .putInt(ORBIT_DEFAULTS_VERSION, SHARED_DISPLAY_DEFAULTS)
+                .putBoolean(USE_VIRTUAL_DISPLAY_PREF_STRING, DEFAULT_USE_VIRTUAL_DISPLAY)
+                .apply();
+    }
+
     // Initialize once, before Artemis inflates XML defaults. Never overwrite a user profile
     // or restore these values after the decoder-crash reset.
     public static void initializeOrbitDefaults(android.app.Activity activity) {
         SharedPreferences prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(activity);
-        if (prefs.contains("orbit_initialized") || prefs.contains(RESOLUTION_PREF_STRING)) return;
+        if (prefs.contains(ORBIT_DEFAULTS_VERSION) || prefs.contains(RESOLUTION_PREF_STRING)) return;
         android.view.Display.Mode mode = activity.getWindowManager().getDefaultDisplay().getMode();
         int w = mode.getPhysicalWidth(), h = mode.getPhysicalHeight();
         prefs.edit()
-                .putBoolean("orbit_initialized", true)
+                .putInt(ORBIT_DEFAULTS_VERSION, SHARED_DISPLAY_DEFAULTS)
                 .putString(RESOLUTION_PREF_STRING, Math.max(w, h) + "x" + Math.min(w, h))
                 .putString(FPS_PREF_STRING, "60")
                 .putInt(BITRATE_PREF_STRING, 30000)
                 .putString(VIDEO_FORMAT_PREF_STRING, "forceh265")
-                .putBoolean(USE_VIRTUAL_DISPLAY_PREF_STRING, true)
                 .apply();
     }
 

@@ -27,13 +27,22 @@ final class OrbitPower {
             actions.add(() -> request(OrbitRecoveryClient.CHECK, false));
         }
         if (computer.serverCert != null && computer.manualAddress != null &&
-                OrbitVpnService.HOST.equals(computer.manualAddress.address) && OrbitVpnService.hasProfile(activity)) {
+                OrbitVpnService.HOST.equals(computer.manualAddress.address) && OrbitVpnService.hasProfile(activity, computer.uuid)) {
             labels.add("异地直连   ·   检查恢复连接");
             actions.add(() -> {
-                String key = OrbitVpnService.saved(activity);
+                String key = OrbitVpnService.saved(activity, computer.uuid);
                 if (key == null) result("请先完成异地直连配对。");
                 else OrbitDirect.connectRecovery(activity, key, () -> request(OrbitRecoveryClient.CHECK, true));
             });
+            labels.add("忘记这台电脑的直连网络");
+            actions.add(() -> new AlertDialog.Builder(activity)
+                    .setTitle("忘记 " + computer.name + " 的直连网络？")
+                    .setMessage("将断开这台电脑的直连。下次异地连接需重新扫码，局域网配对和其他电脑不受影响。")
+                    .setNegativeButton("取消", null)
+                    .setPositiveButton("忘记网络", (d, which) -> {
+                        OrbitVpnService.forget(activity, computer.uuid);
+                        activity.refreshCards();
+                    }).show());
         }
         if (computer.state != ComputerDetails.State.ONLINE) {
             labels.add("局域网   ·   唤醒电脑");
