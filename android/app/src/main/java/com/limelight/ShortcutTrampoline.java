@@ -41,7 +41,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.UUID;
 
 public class ShortcutTrampoline extends AppCompatActivity {
@@ -101,7 +100,8 @@ public class ShortcutTrampoline extends AppCompatActivity {
                     // Start polling
                     managerBinder.startPolling(new ComputerManagerListener() {
                         @Override
-                        public void notifyComputerUpdated(final ComputerDetails details) {
+                        public void notifyComputerUpdated(ComputerDetails update) {
+                            final ComputerDetails details = new ComputerDetails(update);
                             // Don't care about other computers
                             if (!details.uuid.equalsIgnoreCase(uuidString)) {
                                 return;
@@ -142,7 +142,7 @@ public class ShortcutTrampoline extends AppCompatActivity {
                                             
                                             // Launch game if provided app ID, otherwise launch app view
                                             if (app != null) {
-                                                if (details.runningGameId == 0 || details.runningGameId == app.getAppId() || Objects.equals(details.runningGameUUID, app.getAppUUID())) {
+                                                if (!OrbitDesktop.needsReplacement(details, app)) {
                                                     intentStack.add(ServerHelper.createStartIntent(ShortcutTrampoline.this, app, details, managerBinder, false));
 
                                                     // Close this activity
@@ -305,6 +305,12 @@ public class ShortcutTrampoline extends AppCompatActivity {
         return true;
     }
 
+    private InputStream openShortcut(Uri uri) throws IOException {
+        InputStream input = getContentResolver().openInputStream(uri);
+        if (input == null) throw new IOException("Cannot open shortcut");
+        return input;
+    }
+
     private Map<String, String> parseArtFileData(Uri fileUri) {
         if (fileUri == null) {
             return null;
@@ -312,7 +318,7 @@ public class ShortcutTrampoline extends AppCompatActivity {
 
         Map<String, String> artData = new HashMap<>();
 
-        try (InputStream inputStream = getContentResolver().openInputStream(fileUri);
+        try (InputStream inputStream = openShortcut(fileUri);
              BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream))) {
             String line;
             while ((line = reader.readLine()) != null) {
@@ -337,7 +343,7 @@ public class ShortcutTrampoline extends AppCompatActivity {
                     }
                 }
             }
-        } catch (IOException e) {
+        } catch (IOException | SecurityException e) {
             Log.e(TAG, "Error reading .art file", e);
             Dialog.displayDialog(ShortcutTrampoline.this,
                     getResources().getString(R.string.conn_error_title),
@@ -353,8 +359,6 @@ public class ShortcutTrampoline extends AppCompatActivity {
 
 
         UiHelper.notifyNewRootView(this);
-        ComputerDatabaseManager dbManager = new ComputerDatabaseManager(this);
-        ComputerDetails _computer = null;
 
         Intent intent = getIntent();
         String action = intent.getAction();
@@ -369,13 +373,12 @@ public class ShortcutTrampoline extends AppCompatActivity {
         if (Intent.ACTION_VIEW.equals(action) && dataUri != null) {
             Map<String, String> artData = parseArtFileData(dataUri);
 
-            if (artData != null) {
-                hostUUID = artData.get(ShortcutHelper.KEY_HOST_UUID);
-                hostName = artData.get(ShortcutHelper.KEY_HOST_NAME);
-                appName = artData.get(ShortcutHelper.KEY_APP_NAME);
-                appUUID = artData.get(ShortcutHelper.KEY_APP_UUID);
-                appIDStr = artData.get(ShortcutHelper.KEY_APP_ID);
-            }
+            if (artData == null) return;
+            hostUUID = artData.get(ShortcutHelper.KEY_HOST_UUID);
+            hostName = artData.get(ShortcutHelper.KEY_HOST_NAME);
+            appName = artData.get(ShortcutHelper.KEY_APP_NAME);
+            appUUID = artData.get(ShortcutHelper.KEY_APP_UUID);
+            appIDStr = artData.get(ShortcutHelper.KEY_APP_ID);
         }
 
         {
@@ -405,28 +408,25 @@ public class ShortcutTrampoline extends AppCompatActivity {
             return;
         }
 
-        if (hostUUID == null || hostUUID.isEmpty()) {
-            // Use hostName to find the corresponding UUID
-            _computer = dbManager.getComputerByName(hostName);
-
-            if (_computer == null) {
-                Dialog.displayDialog(ShortcutTrampoline.this,
-                        getResources().getString(R.string.conn_error_title),
-                        getResources().getString(R.string.scut_pc_not_found),
-                        true);
-//                    finish();
-                return;
-            }
-
-            hostUUID = _computer.uuid;
+        ComputerDatabaseManager dbManager = new ComputerDatabaseManager(this);
+        ComputerDetails known;
+        try {
+            known = hostUUID == null || hostUUID.isEmpty()
+                    ? dbManager.getComputerByName(hostName) : dbManager.getComputerByUUID(hostUUID);
+        } finally {
+            dbManager.close();
         }
-
-        uuidString = hostUUID;
+        if (known == null || known.serverCert == null) {
+            Dialog.displayDialog(this, getString(R.string.conn_error_title), getString(R.string.scut_pc_not_found), true);
+            return;
+        }
+        uuidString = known.uuid;
 
         // Set the AppView UUID intent
         setIntent(new Intent(getIntent()).putExtra(AppView.UUID_EXTRA, uuidString));
 
-        if (validateAppInput(appUUID, appIDStr, appName)) {
+        if (appUUID != null || appIDStr != null || appName != null) {
+            if (!validateAppInput(appUUID, appIDStr, appName)) return;
             // If app data came from .art file or was determined by appNameString from extras
             if (appUUID != null && !appUUID.isEmpty()) {
                 app = new NvApp(appName, // appName can be null if only UUID is provided
@@ -496,7 +496,20 @@ public class ShortcutTrampoline extends AppCompatActivity {
             }
         }
 
-        // Bind to the computer manager service
+        // This activity is exported for launchers and .art files. Only show the
+        // local paired name here. A file's label does not establish its identity.
+        String target = app == null ? "打开应用列表或继续会话" :
+                "启动应用 " + (app.getAppUUID() != null ? app.getAppUUID() : app.getAppId());
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("允许快捷方式连接电脑？")
+                .setMessage(known.name + "\n" + target + "\n离线时可能会发送局域网唤醒请求。")
+                .setNegativeButton("取消", (dialog, which) -> finish())
+                .setOnCancelListener(dialog -> finish())
+                .setPositiveButton("连接", (dialog, which) -> connectShortcut())
+                .show();
+    }
+
+    private void connectShortcut() {
         bindService(new Intent(this, ComputerManagerService.class), serviceConnection,
                 Service.BIND_AUTO_CREATE);
 

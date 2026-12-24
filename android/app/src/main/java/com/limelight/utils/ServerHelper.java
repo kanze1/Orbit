@@ -148,6 +148,18 @@ public class ServerHelper {
             ComputerManagerService.ComputerManagerBinder managerBinder,
             boolean withVDisplay
     ) {
+        ComputerDetails observed = new ComputerDetails(computer);
+        if (OrbitDesktop.needsReplacement(observed, app)) {
+            Toast.makeText(parent, "已有其他应用在运行，请先确认是否结束当前会话。", Toast.LENGTH_LONG).show();
+            return;
+        }
+        startConfirmed(parent, app, observed, managerBinder, withVDisplay);
+    }
+
+    // The caller has either ruled out replacement or obtained consent for this snapshot.
+    public static void startConfirmed(Activity parent, NvApp app, ComputerDetails computer,
+                                      ComputerManagerService.ComputerManagerBinder managerBinder,
+                                      boolean withVDisplay) {
         if (computer.state == ComputerDetails.State.OFFLINE || computer.activeAddress == null) {
             Toast.makeText(parent, parent.getString(R.string.pair_pc_offline), Toast.LENGTH_SHORT).show();
             return;

@@ -77,6 +77,29 @@ public class OrbitDesktopTest {
         assertNull(checked.macAddress);
     }
 
+    @Test public void shortcutCannotSkipConfirmationForMissingOrConflictingUuid() {
+        pc.runningGameId = 7;
+        assertTrue(OrbitDesktop.needsReplacement(pc, other));
+        assertFalse(OrbitDesktop.needsReplacement(pc, new NvApp("a", null, 7, false)));
+        pc.runningGameUUID = "current";
+        assertTrue(OrbitDesktop.needsReplacement(pc, new NvApp("a", "different", 7, false)));
+        assertFalse(OrbitDesktop.needsReplacement(pc, new NvApp("a", "current", -1, false)));
+    }
+
+    @Test public void shortcutQuitRequiresSameLiveApplication() throws Exception {
+        NvHTTP http = mock(NvHTTP.class);
+        when(http.getPinnedComputerDetails()).thenReturn(pc);
+        pc.uuid = "host";
+        pc.pairState = PairState.PAIRED;
+        pc.runningGameId = 8;
+        pc.runningGameUUID = "current";
+        assertThrows(IOException.class, () -> OrbitDesktop.quitLaunched(http, "host", physical));
+        verify(http, never()).quitApp();
+        when(http.quitApp()).thenReturn(true);
+        assertTrue(OrbitDesktop.quitLaunched(http, "host", new NvApp("app", "current", -1, false)));
+        verify(http).quitApp();
+    }
+
     @Test public void staleOrCancelledQuitCannotTerminateNewApp() throws Exception {
         NvHTTP http = mock(NvHTTP.class);
         when(http.getPinnedComputerDetails()).thenReturn(pc);

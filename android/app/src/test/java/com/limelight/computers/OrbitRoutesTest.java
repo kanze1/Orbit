@@ -45,6 +45,20 @@ public class OrbitRoutesTest {
     private static final AddressTuple LAN = new AddressTuple("192.168.20.5", 47989);
     private static final AddressTuple VPN = new AddressTuple(OrbitVpnService.HOST, 47989);
 
+    @Test public void invalidServerFieldsCannotEscapeAsUncheckedExceptions() throws Exception {
+        NvHTTP http = new NvHTTP(LAN, 47984, "test", null,
+                new AndroidCryptoProvider(ApplicationProvider.getApplicationContext()));
+        assertEquals(47984, http.getHttpsPort("<root/>"));
+        assertEquals(47989, http.getExternalPort("<root/>"));
+        assertEquals(65535, http.getHttpsPort("<root><HttpsPort>65535</HttpsPort></root>"));
+        for (String value : new String[]{"invalid", "0", "-1", "65536"}) {
+            assertThrows(IOException.class, () -> http.getHttpsPort("<root><HttpsPort>" + value + "</HttpsPort></root>"));
+            assertThrows(IOException.class, () -> http.getExternalPort("<root><ExternalPort>" + value + "</ExternalPort></root>"));
+        }
+        assertThrows(org.xmlpull.v1.XmlPullParserException.class, () ->
+                http.getCurrentGame("<root><state>SUNSHINE_SERVER_BUSY</state><currentgame>?</currentgame></root>"));
+    }
+
     @Test public void preferVerifiedTunnelAndNeverPollOverlayAsLan() {
         ComputerDetails pc = new ComputerDetails();
         pc.localAddress = LAN;

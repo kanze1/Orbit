@@ -509,7 +509,7 @@ public class AppView extends AppCompatActivity implements AdapterFragmentCallbac
                         () -> UiHelper.displayQuitConfirmationDialog(this, new Runnable() {
                             @Override
                             public void run() {
-                                ServerHelper.doStart(AppView.this, app.app, confirmed, managerBinder, true);
+                                ServerHelper.startConfirmed(AppView.this, app.app, confirmed, managerBinder, true);
                             }
                         }, null),
                         null
@@ -519,7 +519,7 @@ public class AppView extends AppCompatActivity implements AdapterFragmentCallbac
                     UiHelper.displayQuitConfirmationDialog(this, new Runnable() {
                         @Override
                         public void run() {
-                            ServerHelper.doStart(AppView.this, app.app, confirmed, managerBinder, withVDiaplay);
+                            ServerHelper.startConfirmed(AppView.this, app.app, confirmed, managerBinder, withVDiaplay);
                         }
                     }, null);
                 }

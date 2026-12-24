@@ -3339,8 +3339,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
 
     private void quitConfirmedApp() {
         try {
-            boolean done = OrbitDesktop.quitIfCurrent(httpConn, getIntent().getStringExtra(EXTRA_PC_UUID),
-                    appId, appUUID);
+            boolean done = OrbitDesktop.quitLaunched(httpConn, getIntent().getStringExtra(EXTRA_PC_UUID), app);
             int message = done ? R.string.applist_quit_success : R.string.applist_quit_fail;
             runOnUiThread(() -> Toast.makeText(this, getString(message) + " " + appName, Toast.LENGTH_LONG).show());
         } catch (IOException | XmlPullParserException e) {

@@ -82,11 +82,25 @@ public final class OrbitDesktop {
         return pc.runningGameId != 0 || (pc.runningGameUUID != null && !pc.runningGameUUID.isEmpty());
     }
 
+    public static boolean needsReplacement(ComputerDetails pc, NvApp target) {
+        return running(pc) && !matches(pc, target) && !NvApp.REMOTE_INPUT_UUID.equals(target.getAppUUID());
+    }
+
     public static boolean matches(ComputerDetails pc, NvApp app) {
         boolean hasUuid = pc.runningGameUUID != null && !pc.runningGameUUID.isEmpty();
         boolean appHasUuid = app.getAppUUID() != null && !app.getAppUUID().isEmpty();
         if (hasUuid && appHasUuid) return pc.runningGameUUID.equalsIgnoreCase(app.getAppUUID());
         return pc.runningGameId != 0 && pc.runningGameId == app.getAppId();
+    }
+
+    // Launcher shortcuts can specify just the host's UUID or numeric app ID.
+    // Use the live identifiers for the final strict recheck, never the display name.
+    public static boolean quitLaunched(NvHTTP http, String host, NvApp launched)
+            throws IOException, XmlPullParserException {
+        ComputerDetails live = current(http, host);
+        if (!running(live)) return true;
+        if (!matches(live, launched)) throw new IOException("运行中的应用已变化，已保留当前会话。");
+        return http.quitApp();
     }
 
     public interface QuitCheck { boolean allowed(); }
@@ -99,15 +113,21 @@ public final class OrbitDesktop {
     // Apollo /cancel has no compare-and-swap. Revalidate just before sending it.
     public static boolean quitIfCurrent(NvHTTP http, String host, int id, String uuid, QuitCheck check)
             throws IOException, XmlPullParserException {
-        ComputerDetails live = http.getPinnedComputerDetails();
-        if (host == null || host.isEmpty() || !host.equals(live.uuid) || live.pairState != PairState.PAIRED) {
-            throw new SSLPeerUnverifiedException("电脑身份或配对已变化，已停止操作。");
-        }
+        ComputerDetails live = current(http, host);
         if (!running(live)) return true;
         if (!sameSession(live, id, uuid)) {
             throw new IOException("运行中的应用已变化，已保留当前会话。");
         }
         return check.allowed() && http.quitApp();
+    }
+
+    private static ComputerDetails current(NvHTTP http, String host)
+            throws IOException, XmlPullParserException {
+        ComputerDetails live = http.getPinnedComputerDetails();
+        if (host == null || host.isEmpty() || !host.equals(live.uuid) || live.pairState != PairState.PAIRED) {
+            throw new SSLPeerUnverifiedException("电脑身份或配对已变化，已停止操作。");
+        }
+        return live;
     }
 
     public static boolean sameSession(ComputerDetails live, int id, String uuid) {

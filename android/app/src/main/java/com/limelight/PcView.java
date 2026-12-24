@@ -1031,7 +1031,7 @@ public class PcView extends AppCompatActivity implements AdapterFragmentCallback
                     return true;
                 }
 
-                ServerHelper.doStart(this, new NvApp("app", null, computer.details.runningGameId, false), computer.details, managerBinder, false);
+                ServerHelper.doStart(this, new NvApp("app", computer.details.runningGameUUID, computer.details.runningGameId, false), computer.details, managerBinder, false);
                 return true;
 
             case QUIT_ID:
