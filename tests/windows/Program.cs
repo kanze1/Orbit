@@ -218,10 +218,33 @@ class Checks
         Show(new(null, null, "denied"));
         Assert(power.ApolloAuto.Visibility == Visibility.Collapsed && power.ApolloState.Text == "无法读取", "no startup action for inaccessible service");
         power.Close();
-        var encoder = new ApolloOptions(new EncoderState(new NvencSettings(null, null, null), null, "自动"));
+        Assert(NvencSettings.Fast.Scheme == "低延迟" && NvencSettings.Quality.Scheme == "画质优先" &&
+            NvencSettings.Office.WithHostOptions(false, true, true).Scheme == "文字办公" &&
+            new NvencSettings("4", null, "yes").Scheme == "均衡" &&
+            new NvencSettings("4", NvencSettings.Full, "enabled").Scheme == "自定义",
+            "NVENC names reflect the three effective encoding options only");
+        var encoder = new ApolloOptions(new EncoderState(NvencSettings.Office, new NvencSettings(null, null, null), "自动"));
+        Assert(encoder.Summary.Text.Contains("已保存 · 文字办公") && encoder.Selection.Text == "已保存 · 文字办公"
+            && encoder.Office.Background == app.FindResource("Ink"), "saved encoder preset is highlighted");
         encoder.Balanced.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert(encoder.Selection.Text == "待保存 · 均衡" && encoder.Balanced.Background == app.FindResource("Ink")
+            && !encoder.Selection.HasAnimatedProperties && encoder.EncoderSelection == null, "static preview does not write a preset");
+        encoder.Aq.IsChecked = false;
+        Assert(encoder.Selection.Text == "待保存 · 自定义", "custom AQ updates the preset preview");
+        encoder.Passes.SelectedIndex = 0;
+        Assert(encoder.Selection.Text == "已保存 · 文字办公", "manual changes re-match the saved preset");
+        encoder.Balanced.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Snapshot(".build/encoder-compact", 360, 386, encoder, 2);
+        var encoderScroll = (ScrollViewer)encoder.Content;
+        encoderScroll.ScrollToBottom();
+        encoderScroll.UpdateLayout();
+        Assert(encoderScroll.ScrollableHeight > 0 &&
+            encoder.Save.TranslatePoint(new Point(0, encoder.Save.ActualHeight), encoderScroll).Y <= encoderScroll.ActualHeight,
+            "compact NVENC panel scrolls to save");
+        Snapshot(".build/encoder-compact-end", 360, 386, encoder, 2);
+        encoderScroll.ScrollToTop();
         encoder.HostOptions.IsExpanded = true;
-        Snapshot(".build/nvenc013", 550, 820, encoder);
+        Snapshot(".build/nvenc013", 550, 880, encoder);
         Assert(encoder.Aq.IsChecked == true, "NVENC preset selection without writing");
         encoder.Close();
         var accessPanel = new ApolloOptions(new PairedDevice(Guid.NewGuid().ToString(), "Pad", true, false), new DeviceAccess(3u<<24));

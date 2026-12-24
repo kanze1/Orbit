@@ -46,6 +46,12 @@ internal sealed record NvencSettings(string? Preset, string? TwoPass, string? Sp
     internal bool Realtime => RealtimeHags == null || Enabled(RealtimeHags);
     internal bool Exclusive => DisplayPolicy == OnlyTarget;
     internal bool Revert => Enabled(RevertOnDisconnect);
+    // Preset buttons change these three effective values only. Host options and
+    // the original spelling/absence of a setting are independent of the match.
+    internal bool SameEncoding(NvencSettings other) =>
+        QualityLevel == other.QualityLevel && Pass == other.Pass && Aq == other.Aq;
+    internal string Scheme => SameEncoding(Fast) ? "低延迟" : SameEncoding(Office) ? "文字办公"
+        : SameEncoding(Balanced) ? "均衡" : SameEncoding(Quality) ? "画质优先" : "自定义";
     internal string Label => $"P{QualityLevel}   ·   {(Pass == Single ? "单遍" : Pass == Quarter ? "双遍 / ¼ 分辨率" : "双遍 / 全分辨率")}   ·   空间 AQ {(Aq ? "开" : "关")}";
     internal string DisplayLabel => DisplayPolicy switch
     {

@@ -32,14 +32,18 @@
     <TextBlock Style="{StaticResource note}" Margin="0,7,0,0" Text="剪贴板可能包含密码或验证码。只为信任的设备开放需要的方向，平板端也需启用对应功能。其他权限保持不变。"/>
    </StackPanel>
    <StackPanel Name="Encoding" Visibility="Collapsed">
-    <TextBlock FontSize="15" FontWeight="SemiBold" Margin="0,8,0,10" Text="RTX 串流方案"/>
+    <DockPanel Margin="0,8,0,10">
+     <TextBlock Name="Selection" DockPanel.Dock="Right" Foreground="{StaticResource Accent}" FontWeight="SemiBold"
+                AutomationProperties.LiveSetting="Polite"/>
+     <TextBlock FontSize="15" FontWeight="SemiBold" Text="NVENC 方案"/>
+    </DockPanel>
     <WrapPanel>
-     <Button Name="Fast" Click="ChoosePreset" Content="低延迟" Margin="0,0,8,6"/>
-     <Button Name="Office" Click="ChoosePreset" Content="文字办公" Margin="0,0,8,6"/>
-     <Button Name="Balanced" Click="ChoosePreset" Content="均衡" Margin="0,0,8,6"/>
-     <Button Name="Quality" Click="ChoosePreset" Content="画质优先" Margin="0,0,8,6"/>
+     <Button Name="Fast" Margin="0,0,8,6"/>
+     <Button Name="Office" Margin="0,0,8,6"/>
+     <Button Name="Balanced" Margin="0,0,8,6"/>
+     <Button Name="Quality" Margin="0,0,8,6"/>
     </WrapPanel>
-    <TextBlock Style="{StaticResource note}" Text="文字办公使用 P4 单遍，关闭空间 AQ。均衡使用 P4 双遍预分析。低延迟使用 P1，画质优先使用 P5，GPU 开销更高。" Margin="0,4,0,14"/>
+    <TextBlock Style="{StaticResource note}" Text="方案只调整质量预设、编码遍数和空间 AQ。文字办公采用 P4 单遍，均衡采用 P4 双遍。选择后可继续微调，保存前不会修改 Apollo。" Margin="0,4,0,14"/>
     <Grid>
      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="1.9*"/></Grid.ColumnDefinitions>
      <StackPanel Margin="0,0,12,0">
@@ -70,11 +74,11 @@
     <TextBlock Style="{StaticResource note}" Margin="0,9,0,0" Text="保存会重写 Apollo 配置文件，保留其他设置值，可能移除注释。请在空闲时手动重启 Apollo 生效。"/>
    </StackPanel>
    <Rectangle Fill="#E7E7EB" Height="1" Margin="0,17"/>
-   <DockPanel>
-    <Button Name="Save" DockPanel.Dock="Right" Style="{StaticResource primary}" Click="Accept" Content="保存" Padding="20,10"/>
-    <Button DockPanel.Dock="Right" Content="取消" IsCancel="True" Margin="0,0,9,0"/>
-    <Button Name="Restore" Click="Accept" Content="恢复原设置" Visibility="Collapsed" HorizontalAlignment="Left" Padding="0,6,10,6" Background="Transparent"/>
-   </DockPanel>
+   <WrapPanel HorizontalAlignment="Right">
+    <Button Name="Restore" Click="Accept" Content="恢复原设置" Visibility="Collapsed" Padding="0,6,10,6" Background="Transparent"/>
+    <Button Content="取消" IsCancel="True" Margin="0,0,9,0"/>
+    <Button Name="Save" Style="{StaticResource primary}" Click="Accept" Content="保存" Padding="20,10"/>
+   </WrapPanel>
   </StackPanel>
  </ScrollViewer>
 </Window>

@@ -8,7 +8,8 @@ public partial class MainWindow
     async void OpenEncoderOptions() => await Run(async () =>
     {
         var settings = await client.ReadEncoderAsync();
-        var dialog = new ApolloOptions(settings) { Owner = this };
+        var motion = Drawing.Paused ? MotionMode.Still : shell?.Options.Motion ?? MotionMode.Smooth;
+        var dialog = new ApolloOptions(settings, motion) { Owner = this };
         if (dialog.ShowDialog() != true || dialog.EncoderSelection is not { } next || next == settings.Current) return;
         var exclusive = next.Exclusive && !settings.Current.Exclusive
             ? "\n\n所有客户端将只保留目标屏。虚拟屏创建失败时，目标可能是物理屏。请在电脑旁验证恢复流程。" : "";
