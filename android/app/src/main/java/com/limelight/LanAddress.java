@@ -28,8 +28,15 @@ public final class LanAddress {
 
     private static byte[] hostBytes(AddressTuple endpoint) {
         // The entire Orbit Direct subnet is reserved for virtual adapters.
-        if (endpoint == null || endpoint.address.startsWith("10.126.126.")) return null;
-        return OrbitInvite.privateV4(endpoint.address);
+        return endpoint == null ? null : hostBytes(endpoint.address);
+    }
+
+    private static byte[] hostBytes(String host) {
+        return host == null || host.startsWith("10.126.126.") ? null : OrbitInvite.privateV4(host);
+    }
+
+    public static boolean isLanHost(String host) {
+        return hostBytes(host) != null;
     }
 
     public static boolean isLanEndpoint(AddressTuple endpoint) {

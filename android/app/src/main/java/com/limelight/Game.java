@@ -225,6 +225,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     private TextView performanceOverlayBig;
 
     private MediaCodecDecoderRenderer decoderRenderer;
+    private OrbitStreamStatus streamStatus;
     private boolean reportedCrash;
 
     private WifiManager.WifiLock highPerfWifiLock;
@@ -742,6 +743,11 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                 .setColorRange(decoderRenderer.getPreferredColorRange())
                 .setPersistGamepadsAfterDisconnect(!prefConfig.multiController)
                 .build();
+
+        // Capture the actual launch choice after display and pacing adjustments.
+        // Later preference or network changes apply to the next session only.
+        streamStatus = new OrbitStreamStatus(quality.sessionPlan(), quality.metered, config.getVirtualDisplay(),
+                config.getWidth(), config.getHeight(), chosenFrameRate, config.getBitrate(), prefConfig.framePacing);
 
         // Initialize the connection
         conn = new NvConnection(getApplicationContext(),
@@ -1675,7 +1681,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             displayedFailureDialog = true;
             stopConnection();
             String message = null;
-            String selectedVideoFormat = "";
+            String selectedVideoFormat = " [" + OrbitStreamStatus.codec(videoFormat) + "]";
 
             int averageEndToEndLat = decoderRenderer.getAverageEndToEndLatency();
             int averageDecoderLat = decoderRenderer.getAverageDecoderLatency();
@@ -1689,31 +1695,8 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                 message = getResources().getString(R.string.conn_hardware_latency) + " " + averageDecoderLat + " ms";
             }
 
-            // Add the video codec to the post-stream toast
-            selectedVideoFormat += " [";
-
-            if ((videoFormat & MoonBridge.VIDEO_FORMAT_MASK_H264) != 0) {
-                selectedVideoFormat += "H.264";
-            } else if ((videoFormat & MoonBridge.VIDEO_FORMAT_MASK_H265) != 0) {
-                selectedVideoFormat += "HEVC";
-            } else if ((videoFormat & MoonBridge.VIDEO_FORMAT_MASK_AV1) != 0) {
-                selectedVideoFormat += "AV1";
-            }
-            else {
-                selectedVideoFormat += "UNKNOWN";
-            }
-
-            if ((videoFormat & MoonBridge.VIDEO_FORMAT_MASK_10BIT) != 0) {
-                selectedVideoFormat += " HDR";
-            }
-
-            selectedVideoFormat += "]";
-
             if (message != null) {
                 message += selectedVideoFormat;
-            }
-
-            if (message != null) {
                 if (prefConfig.enableLatencyToast) {
                     Toast.makeText(this, message, Toast.LENGTH_LONG).show();
                 }
@@ -4047,6 +4030,19 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         // Always exit zoom mode if mouse mode has changed
         isPanZoomMode = false;
         updateZoomButtonAppearance();
+    }
+
+    String streamStatusLabel() {
+        return streamStatus == null ? "本次串流" : "本次串流 · " + streamStatus.plan;
+    }
+
+    String streamStatusDetails() {
+        if (streamStatus == null) return "正在准备串流…";
+        return streamStatus.describe(decoderRenderer.getActiveVideoFormat(), decoderRenderer.getAverageDecoderLatency());
+    }
+
+    boolean isHudEnabled() {
+        return prefConfig != null && prefConfig.enablePerfOverlay;
     }
 
     public void toggleHUD() {

@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.widget.EditText;
 import android.widget.RadioButton;
 import android.widget.Spinner;
@@ -220,7 +222,7 @@ public class OrbitQuickSettingsTest {
         field.setText("31");
         dialog.findViewById(R.id.quick_auto).performClick();
         field.setText("45");
-        dialog.findViewById(R.id.quick_auto).performClick();
+        dialog.findViewById(R.id.quick_manual).performClick();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
         assertEquals(31000, prefs.getInt(BITRATE_PREF_STRING, -1));
         assertEquals(45000, prefs.getInt(OrbitQuality.Route.LAN.prefix + BITRATE_PREF_STRING, -1));
@@ -233,10 +235,19 @@ public class OrbitQuickSettingsTest {
         AlertDialog dialog = OrbitQuickSettings.show(activity, null, () -> {});
         float density = activity.getResources().getDisplayMetrics().density;
         View body = dialog.findViewById(R.id.quick_body);
-        body.layout(0, 0, Math.round(800 * density), Math.round(440 * density));
+        assertEquals(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE,
+                dialog.getWindow().getAttributes().softInputMode & WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST);
+        body.layout(0, 0, Math.round(800 * density), Math.round(480 * density));
         assertEquals(View.VISIBLE, dialog.findViewById(R.id.quick_sections).getVisibility());
         dialog.findViewById(R.id.quick_nav_quality).performClick();
         EditText field = dialog.findViewById(R.id.quick_bitrate);
+        field.requestFocus();
+        body.layout(0, 0, Math.round(800 * density), Math.round(200 * density));
+        assertEquals(ViewGroup.LayoutParams.WRAP_CONTENT,
+                dialog.findViewById(R.id.quick_scroll).getLayoutParams().height);
+        assertEquals(View.VISIBLE, dialog.findViewById(R.id.quick_quality_page).getVisibility());
+        body.layout(0, 0, Math.round(800 * density), Math.round(480 * density));
+        assertEquals(Math.round(480 * density), dialog.findViewById(R.id.quick_scroll).getLayoutParams().height);
         field.setText("");
         dialog.findViewById(R.id.quick_nav_input).performClick();
         assertEquals(View.GONE, dialog.findViewById(R.id.quick_quality_page).getVisibility());
@@ -260,13 +271,13 @@ public class OrbitQuickSettingsTest {
                 .putString(FRAME_PACING_PREF_STRING, "warp2").apply();
         OrbitQuality.Screen screen = new OrbitQuality.Screen(3200, 2136, 144);
         String direct = OrbitVpnService.HOST;
-        OrbitQuality manual = new OrbitQuality(base, readPreferences(activity), screen, direct, true);
+        OrbitQuality manual = new OrbitQuality(base, readPreferences(activity), screen, direct, new OrbitQuality.Link(OrbitQuality.Transport.WIFI, true));
         assertEquals(7500, manual.config.bitrate);
         assertEquals("7.5", manual.targetMbps());
         assertTrue(manual.label().contains("计费网络"));
         assertEquals(4, manual.config.framePacingWarpFactor);
         base.edit().putBoolean(OrbitQuality.AUTO, true).apply();
-        OrbitQuality lan = new OrbitQuality(base, readPreferences(activity), screen, "192.168.20.5", false);
+        OrbitQuality lan = new OrbitQuality(base, readPreferences(activity), screen, "192.168.20.5", new OrbitQuality.Link(OrbitQuality.Transport.WIFI, false));
         assertEquals(60000, lan.config.bitrate);
         assertEquals(3200, lan.config.width);
         assertEquals(2136, lan.config.height);
@@ -274,7 +285,7 @@ public class OrbitQuickSettingsTest {
         assertEquals(0, lan.config.framePacingWarpFactor);
         assertEquals("90", new OrbitQuality.Screen(3200, 2136, 90).fastRate);
         assertEquals("60", new OrbitQuality.Screen(3200, 2136, 60).fastRate);
-        OrbitQuality remote = new OrbitQuality(base, readPreferences(activity), screen, direct, false);
+        OrbitQuality remote = new OrbitQuality(base, readPreferences(activity), screen, direct, new OrbitQuality.Link(OrbitQuality.Transport.WIFI, false));
         assertEquals(25000, remote.config.bitrate);
         assertEquals(60f, remote.config.fps, 0f);
         assertEquals(FRAME_PACING_BALANCED, remote.config.framePacing);
@@ -301,13 +312,42 @@ public class OrbitQuickSettingsTest {
         assertFalse(base.getBoolean(OrbitQuality.AUTO, false));
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
         OrbitQuality.Screen screen = OrbitQuality.Screen.read(activity);
-        assertEquals(48000, new OrbitQuality(base, readPreferences(activity), screen, null, false).config.bitrate);
-        assertEquals(9500, new OrbitQuality(base, readPreferences(activity), screen, OrbitVpnService.HOST, true).config.bitrate);
+        assertEquals(48000, new OrbitQuality(base, readPreferences(activity), screen, "192.168.20.5", new OrbitQuality.Link(OrbitQuality.Transport.WIFI, false)).config.bitrate);
+        assertEquals(9500, new OrbitQuality(base, readPreferences(activity), screen, OrbitVpnService.HOST, new OrbitQuality.Link(OrbitQuality.Transport.WIFI, true)).config.bitrate);
         dialog = OrbitQuickSettings.show(activity, OrbitVpnService.HOST, () -> {});
         assertEquals("26", ((EditText) dialog.findViewById(R.id.quick_bitrate)).getText().toString());
-        dialog.findViewById(R.id.quick_auto).performClick();
+        dialog.findViewById(R.id.quick_manual).performClick();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
         assertFalse(base.getBoolean(OrbitQuality.AUTO, true));
         assertEquals(27000, readPreferences(activity).bitrate);
+    }
+
+    @Test public void smartModeRequiresApplyAndNeverOverwritesSavedPlans() {
+        PcView activity = Robolectric.buildActivity(PcView.class).create().get();
+        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(activity);
+        String direct = OrbitQuality.Route.DIRECT.prefix + BITRATE_PREF_STRING;
+        prefs.edit().putInt(BITRATE_PREF_STRING, 31000).putInt(direct, 21000).apply();
+        AlertDialog dialog = OrbitQuickSettings.show(activity, null, () -> {});
+        TextView saved = dialog.findViewById(R.id.quick_saved);
+        String before = saved.getText().toString();
+        assertTrue(before.contains("手动"));
+        dialog.findViewById(R.id.quick_match).performClick();
+        assertEquals(View.GONE, dialog.findViewById(R.id.quick_editor).getVisibility());
+        assertEquals(before, saved.getText().toString());
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
+        assertEquals(OrbitQuality.Mode.MANUAL, OrbitQuality.Mode.read(prefs));
+        dialog = OrbitQuickSettings.show(activity, null, () -> {});
+        dialog.findViewById(R.id.quick_match).performClick();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        assertEquals(OrbitQuality.Mode.SMART, OrbitQuality.Mode.read(prefs));
+        assertTrue(OrbitQuality.resolve(activity, null).awaitingRoute());
+        dialog = OrbitQuickSettings.show(activity, null, () -> {});
+        assertTrue(((TextView)dialog.findViewById(R.id.quick_saved)).getText().toString().contains("连接时确定"));
+        assertTrue(((RadioButton)dialog.findViewById(R.id.quick_match)).isChecked());
+        dialog.findViewById(R.id.quick_auto).performClick();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        assertEquals(OrbitQuality.Mode.ROUTES, OrbitQuality.Mode.read(prefs));
+        assertEquals(31000, prefs.getInt(BITRATE_PREF_STRING, 0));
+        assertEquals(21000, prefs.getInt(direct, 0));
     }
 }

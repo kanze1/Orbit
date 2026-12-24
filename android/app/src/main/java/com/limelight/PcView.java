@@ -311,18 +311,21 @@ public class PcView extends AppCompatActivity implements AdapterFragmentCallback
     // A running VPN alone does not imply that an online PC is using it.
     private String previewHost() {
         String lan = null;
+        boolean direct = false;
         if (pcGridAdapter != null) {
             for (int i = 0; i < pcGridAdapter.getCount(); i++) {
                 ComputerDetails pc = ((ComputerObject) pcGridAdapter.getItem(i)).details;
                 if (pc.state != ComputerDetails.State.ONLINE || pc.activeAddress == null) continue;
                 if (OrbitVpnService.HOST.equals(pc.activeAddress.address)) {
-                    if (OrbitVpnService.isDirectReady()) return OrbitVpnService.HOST;
+                    direct = OrbitVpnService.isDirectReady();
                 } else {
                     lan = pc.activeAddress.address;
                 }
             }
         }
-        return lan == null && OrbitVpnService.isDirectReady() ? OrbitVpnService.HOST : lan;
+        // Mixed routes have no single launch budget until a PC is chosen.
+        if (direct && lan != null) return null;
+        return direct ? OrbitVpnService.HOST : lan;
     }
 
     void refreshCards() {
@@ -334,8 +337,9 @@ public class PcView extends AppCompatActivity implements AdapterFragmentCallback
         if (summary == null) return;
         OrbitQuality quality = OrbitQuality.resolve(this, previewHost());
         PreferenceConfiguration prefs = quality.config;
-        summary.setText(getString(R.string.orbit_summary, (prefs.useVirtualDisplay ? "虚拟扩展屏" : "共享当前屏") + " · " + quality.label(), prefs.width, prefs.height,
-                prefs.fps, quality.targetMbps()));
+        String plan = (prefs.useVirtualDisplay ? "虚拟扩展屏" : "共享当前屏") + " · " + quality.label();
+        summary.setText(quality.awaitingRoute() ? "串流设置　" + plan
+                : getString(R.string.orbit_summary, plan, prefs.width, prefs.height, prefs.fps, quality.targetMbps()));
     }
 
     private void confirmInvite(OrbitInvite invite) {

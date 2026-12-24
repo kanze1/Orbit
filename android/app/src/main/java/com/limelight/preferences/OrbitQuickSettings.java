@@ -6,6 +6,7 @@ import android.content.SharedPreferences;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.view.WindowManager;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.EditText;
@@ -22,6 +23,7 @@ import com.limelight.EditProfileActivity;
 import com.limelight.OrbitArt;
 import com.limelight.OrbitInputBar;
 import com.limelight.R;
+import com.limelight.preferences.OrbitQuality.Mode;
 import com.limelight.preferences.OrbitQuality.Route;
 import com.limelight.preferences.OrbitQuality.Screen;
 import com.limelight.preferences.OrbitQuality.Values;
@@ -51,7 +53,9 @@ public final class OrbitQuickSettings {
     private final List<String> resolutions = new ArrayList<>(), rates = new ArrayList<>(), modes = new ArrayList<>();
     private final SettingsProfile profile;
     private final RadioGroup display;
-    private final boolean wasAutomatic, wasVirtual;
+    private final boolean wasVirtual;
+    private final Mode savedMode;
+    private Mode mode;
     private final EnumMap<Route, Values> original = new EnumMap<>(Route.class);
     private final EnumMap<Route, Values> drafts = new EnumMap<>(Route.class);
     private Route editing;
@@ -59,11 +63,12 @@ public final class OrbitQuickSettings {
     private OrbitQuickSettings(Activity activity, String host, View panel) {
         this.activity = activity;
         this.panel = panel;
-        previewRoute = host == null ? null : Route.forHost(host);
+        previewRoute = Route.forHost(host);
         sections = panel.findViewById(R.id.quick_sections);
         sections.check(R.id.quick_nav_display);
         sections.setOnCheckedChangeListener((group, id) -> {
             showSection();
+            if (id == R.id.quick_nav_quality) previewRecommendation();
             if (OrbitArt.requestedFps(activity, true) == 0) return;
             View section = panel.findViewById(id == R.id.quick_nav_input ? R.id.quick_input_page
                     : id == R.id.quick_nav_quality ? R.id.quick_quality_page : R.id.quick_display_page);
@@ -77,7 +82,7 @@ public final class OrbitQuickSettings {
         SharedPreferences prefs = profiles.getOverlayingSharedPreferences(activity);
         base = PreferenceConfiguration.readPreferences(activity, prefs);
         screen = Screen.read(activity);
-        wasAutomatic = prefs.getBoolean(OrbitQuality.AUTO, false);
+        savedMode = Mode.read(prefs);
         for (Route route : Route.values()) {
             original.put(route, Values.read(prefs, route, screen, base));
         }
@@ -165,21 +170,16 @@ public final class OrbitQuickSettings {
         back.setOnCheckedChangeListener((v, checked) -> describeInput());
         describeInput();
 
-        SwitchMaterial automatic = panel.findViewById(R.id.quick_auto);
+        RadioGroup strategies = panel.findViewById(R.id.quick_modes);
         RadioGroup routes = panel.findViewById(R.id.quick_routes);
-        automatic.setChecked(wasAutomatic);
-        routes.setVisibility(wasAutomatic ? View.VISIBLE : View.GONE);
-        Route current = Route.forHost(host);
-        routes.check(current == Route.DIRECT ? R.id.quick_direct : R.id.quick_lan);
-        editRoute(wasAutomatic ? current : Route.MANUAL);
-        automatic.setOnClickListener(v -> {
-            if (!capture()) {
-                automatic.setChecked(!automatic.isChecked());
-                return;
-            }
-            routes.setVisibility(automatic.isChecked() ? View.VISIBLE : View.GONE);
-            Route selected = routes.getCheckedRadioButtonId() == R.id.quick_direct ? Route.DIRECT : Route.LAN;
-            editRoute(automatic.isChecked() ? selected : Route.MANUAL);
+        routes.check(previewRoute == Route.DIRECT ? R.id.quick_direct : R.id.quick_lan);
+        strategies.check(modeId(savedMode));
+        selectMode(savedMode, routes);
+        strategies.setOnCheckedChangeListener((group, id) -> {
+            Mode selected = id == R.id.quick_manual ? Mode.MANUAL : id == R.id.quick_auto ? Mode.ROUTES : Mode.SMART;
+            if (selected == mode) return;
+            if (capture()) selectMode(selected, routes);
+            else strategies.check(modeId(mode));
         });
         routes.setOnCheckedChangeListener((group, id) -> {
             Route selected = id == R.id.quick_direct ? Route.DIRECT : Route.LAN;
@@ -188,12 +188,16 @@ public final class OrbitQuickSettings {
             else routes.check(editing == Route.DIRECT ? R.id.quick_direct : R.id.quick_lan);
         });
 
+        panel.findViewById(R.id.quick_recommend).setOnClickListener(v -> {
+            fill(previewRecommendation().values);
+            android.widget.Toast.makeText(activity, "已填入推荐参数，点应用保存", android.widget.Toast.LENGTH_SHORT).show();
+        });
         panel.findViewById(R.id.quick_latency).setOnClickListener(v ->
                 fill(new Values(medium, screen.fastRate, "latency", 24000, 12000)));
         panel.findViewById(R.id.quick_quality).setOnClickListener(v ->
                 fill(new Values(full, screen.standardRate(), "balanced", 45000, 15000)));
         panel.findViewById(R.id.quick_economy).setOnClickListener(v ->
-                fill(new Values(half, "30", "balanced", 8000, 4000)));
+                fill(new Values(half, String.valueOf(Math.min(screen.maxFps, 30)), "balanced", 8000, 4000)));
     }
 
     private void describeInput() {
@@ -223,6 +227,9 @@ public final class OrbitQuickSettings {
     }
 
     private void layout(Window window) {
+        // The floating dialog defaults to adjustPan, which only reveals the focused field.
+        // Resize the dialog so its action bar stays above the IME and only the form scrolls.
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         float density = activity.getResources().getDisplayMetrics().density;
         int width = activity.getResources().getConfiguration().screenWidthDp;
         window.setLayout(Math.round(Math.min(width, 900) * density), ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -231,14 +238,19 @@ public final class OrbitQuickSettings {
         View body = panel.findViewById(R.id.quick_body);
         body.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
             boolean wide = right - left >= 660 * density && activity.getResources().getConfiguration().screenHeightDp >= 440;
-            if (wide == (sections.getVisibility() == View.VISIBLE)) return;
+            boolean reflow = wide != (sections.getVisibility() == View.VISIBLE);
             sections.setVisibility(wide ? View.VISIBLE : View.GONE);
             ViewGroup.LayoutParams params = scroll.getLayoutParams();
-            params.height = wide ? Math.round(Math.min(480,
-                    activity.getResources().getConfiguration().screenHeightDp - 216) * density)
-                    : ViewGroup.LayoutParams.WRAP_CONTENT;
-            scroll.setLayoutParams(params);
-            showSection();
+            int height = wide ? Math.round(Math.min(480,
+                    activity.getResources().getConfiguration().screenHeightDp - 216) * density) : 0;
+            // A minimum keeps wide pages aligned but yields to a shorter IME viewport.
+            if (scroll.getMinimumHeight() != height) scroll.setMinimumHeight(height);
+            int viewport = wide && bottom - top >= height ? height : ViewGroup.LayoutParams.WRAP_CONTENT;
+            if (params.height != viewport) {
+                params.height = viewport;
+                scroll.setLayoutParams(params);
+            }
+            if (reflow) showSection();
         });
     }
 
@@ -262,29 +274,64 @@ public final class OrbitQuickSettings {
         spinner.setAdapter(adapter);
     }
 
+    private static int modeId(Mode mode) {
+        return mode == Mode.MANUAL ? R.id.quick_manual : mode == Mode.ROUTES ? R.id.quick_auto : R.id.quick_match;
+    }
+
+    private void selectMode(Mode selected, RadioGroup routes) {
+        mode = selected;
+        routes.setVisibility(selected == Mode.ROUTES ? View.VISIBLE : View.GONE);
+        panel.findViewById(R.id.quick_editor).setVisibility(selected == Mode.SMART ? View.GONE : View.VISIBLE);
+        panel.findViewById(R.id.quick_recommend).setVisibility(selected == Mode.SMART ? View.GONE : View.VISIBLE);
+        Route target = routes.getCheckedRadioButtonId() == R.id.quick_direct ? Route.DIRECT : Route.LAN;
+        editRoute(selected == Mode.ROUTES ? target : Route.MANUAL);
+    }
+
     private void editRoute(Route route) {
         editing = route;
         fill(drafts.get(route));
         TextView hint = panel.findViewById(R.id.quick_route_hint);
-        hint.setText(route == Route.MANUAL ? "手动方案用于所有连接。自动切换时会保留这份设置。"
-                : "正在编辑" + route.label + "方案。连接时自动选档，高级设置中的手动画质不生效。");
+        if (mode == Mode.SMART) {
+            hint.setText("每次连接时按实际线路和屏幕重新匹配。保留手动与双档参数，串流中途不换档。");
+        } else if (mode == Mode.MANUAL) {
+            hint.setText("所有电脑使用同一套参数。切换模式会保留这份设置。");
+        } else {
+            hint.setText("正在编辑" + route.label + "方案。连接时按线路选择已保存的参数。");
+        }
         previewRecommendation();
     }
 
-    private void previewRecommendation() {
-        OrbitQuality.Recommendation recommendation =
-                OrbitQuality.recommend(activity, editing, screen, base, previewRoute);
+    private String describe(Values values, boolean metered) {
+        return activity.getString(R.string.orbit_plan_summary, values.size.replace("x", " × "),
+                values.fps, OrbitQuality.mbps(values.budget(metered))) + (metered ? "（计费）" : "");
+    }
+
+    private OrbitQuality.Recommendation previewRecommendation() {
+        OrbitQuality.Link link = OrbitQuality.Link.read(activity);
+        TextView saved = panel.findViewById(R.id.quick_saved);
+        String name = "当前方案 · " + savedMode.label;
+        if (savedMode != Mode.MANUAL && previewRoute == null) {
+            saved.setText(name + " · 连接时确定线路和参数");
+        } else {
+            if (savedMode != Mode.MANUAL) name += " · " + previewRoute.label;
+            Values current = savedMode == Mode.SMART
+                    ? OrbitQuality.suggest(previewRoute, screen, previewRoute, link.transport, link.metered, wasVirtual).values
+                    : original.get(savedMode == Mode.MANUAL ? Route.MANUAL : previewRoute);
+            saved.setText(name + "\n" + describe(current, link.metered));
+        }
+        OrbitQuality.Recommendation recommendation = OrbitQuality.suggest(editing, screen, previewRoute,
+                link.transport, link.metered, base.useVirtualDisplay);
         Values values = recommendation.values;
         TextView preview = panel.findViewById(R.id.quick_preview);
         TextView reason = panel.findViewById(R.id.quick_reason);
-        preview.setText(activity.getString(R.string.orbit_recommend_summary,
-                values.size.replace("x", " × "), values.fps, OrbitQuality.mbps(values.kbps),
-                OrbitQuality.mbps(values.metered), "latency".equals(values.pacing) ? "延迟优先" : "均衡"));
+        TextView title = panel.findViewById(R.id.quick_match_title);
+        String aim = "latency".equals(values.pacing) ? "低延迟" : recommendation.metered ? "省流量" : "均衡";
+        title.setText((mode == Mode.SMART ? "匹配预览" : "推荐方案") + " · " + aim);
+        preview.setText(describe(values, recommendation.metered));
         reason.setText(recommendation.reason + " 未测速，仅供参考。");
-        panel.findViewById(R.id.quick_recommend).setOnClickListener(v -> {
-            fill(values);
-            v.announceForAccessibility("已填入当前方案，点应用保存");
-        });
+        OrbitMatchView orbit = panel.findViewById(R.id.quick_orbit);
+        orbit.match();
+        return recommendation;
     }
 
     private void fill(Values values) {
@@ -308,6 +355,7 @@ public final class OrbitQuickSettings {
     }
 
     private boolean capture() {
+        if (mode == Mode.SMART) return true;
         int normal = kbps(bitrate.getText().toString(), false);
         int limited = kbps(metered.getText().toString(), true);
         if (normal < 0 || limited < 0) {
@@ -325,10 +373,9 @@ public final class OrbitQuickSettings {
     }
 
     private void writeChanges(SharedPreferences.Editor editor) {
-        boolean automatic = editing != Route.MANUAL;
         boolean virtual = display.getCheckedRadioButtonId() == R.id.quick_virtual;
         if (virtual != wasVirtual) editor.putBoolean(PreferenceConfiguration.USE_VIRTUAL_DISPLAY_PREF_STRING, virtual);
-        if (automatic != wasAutomatic) editor.putBoolean(OrbitQuality.AUTO, automatic);
+        if (mode != savedMode) mode.write(editor);
         for (Route route : Route.values()) drafts.get(route).writeChanges(editor, route, original.get(route));
         if (touch.getSelectedItemPosition() != wasTouch)
             editor.putString(OrbitMouseMode.KEY, String.valueOf(touch.getSelectedItemPosition()));

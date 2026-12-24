@@ -43,8 +43,14 @@
                 </LinearLayout>
                 <LinearLayout android:id="@+id/quick_quality_page" style="@style/OrbitSection">
                     <TextView style="@style/OrbitSectionTitle" android:text="画质与网络"/>
-                    <com.google.android.material.switchmaterial.SwitchMaterial
-                        android:id="@+id/quick_auto" style="@style/OrbitSettingSwitch" android:text="按连接方式自动切换"/>
+                    <TextView android:id="@+id/quick_saved" style="@style/OrbitSettingHint"
+                        android:layout_marginBottom="8dp" android:textColor="@color/orbit_title"/>
+                    <RadioGroup android:id="@+id/quick_modes" android:layout_width="match_parent"
+                        android:layout_height="wrap_content" android:orientation="horizontal">
+                        <RadioButton android:id="@+id/quick_manual" style="@style/OrbitQualityMode" android:text="手动"/>
+                        <RadioButton android:id="@+id/quick_auto" style="@style/OrbitQualityMode" android:text="按线路"/>
+                        <RadioButton android:id="@+id/quick_match" style="@style/OrbitQualityMode" android:text="智能匹配"/>
+                    </RadioGroup>
                     <RadioGroup android:id="@+id/quick_routes" android:layout_width="match_parent"
                         android:layout_height="wrap_content" android:orientation="horizontal" android:visibility="gone">
                         <RadioButton android:id="@+id/quick_lan" android:layout_width="0dp" android:layout_weight="1"
@@ -57,8 +63,11 @@
                     <View style="@style/OrbitSettingDivider"/>
                     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                         android:gravity="center_vertical">
-                        <TextView style="@style/OrbitSectionTitle" android:layout_width="0dp" android:layout_weight="1"
-                            android:textSize="16sp" android:text="智能推荐"/>
+                        <com.limelight.preferences.OrbitMatchView android:id="@+id/quick_orbit"
+                            android:layout_width="32dp" android:layout_height="32dp" android:layout_marginEnd="8dp"
+                            android:importantForAccessibility="no"/>
+                        <TextView android:id="@+id/quick_match_title" style="@style/OrbitSectionTitle"
+                            android:layout_width="0dp" android:layout_weight="1" android:textSize="16sp"/>
                         <com.google.android.material.button.MaterialButton android:id="@+id/quick_recommend"
                             style="@style/OrbitPreset" android:layout_width="wrap_content" android:layout_weight="0"
                             android:paddingLeft="12dp" android:paddingRight="12dp" android:textColor="@color/orbit_setting_ink"
@@ -67,51 +76,54 @@
                     <TextView android:id="@+id/quick_preview" style="@style/OrbitSettingHint"
                         android:textColor="@color/orbit_title" android:accessibilityLiveRegion="polite"/>
                     <TextView android:id="@+id/quick_reason" style="@style/OrbitSettingHint"/>
-                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp" android:layout_marginBottom="10dp">
-                        <com.google.android.material.button.MaterialButton android:id="@+id/quick_latency" style="@style/OrbitPreset"
-                            android:text="低延迟"/>
-                        <com.google.android.material.button.MaterialButton android:id="@+id/quick_quality" style="@style/OrbitPreset"
-                            android:text="高画质" android:layout_marginStart="8dp" android:layout_marginEnd="8dp"/>
-                        <com.google.android.material.button.MaterialButton android:id="@+id/quick_economy" style="@style/OrbitPreset"
-                            android:text="省流量"/>
-                    </LinearLayout>
-                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                        android:gravity="center_vertical">
-                        <TextView style="@style/OrbitQuickLabel" android:text="分辨率" android:labelFor="@+id/quick_resolution"/>
-                        <Spinner android:id="@id/quick_resolution" android:layout_width="match_parent" android:layout_height="48dp"/>
-                    </LinearLayout>
-                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                        android:gravity="center_vertical">
-                        <TextView style="@style/OrbitQuickLabel" android:text="帧率" android:labelFor="@+id/quick_fps"/>
-                        <Spinner android:id="@id/quick_fps" android:layout_width="match_parent" android:layout_height="48dp"/>
-                    </LinearLayout>
-                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                        android:gravity="center_vertical">
-                        <TextView style="@style/OrbitQuickLabel" android:text="帧调度" android:labelFor="@+id/quick_pacing"/>
-                        <Spinner android:id="@id/quick_pacing" android:layout_width="match_parent" android:layout_height="48dp"/>
-                    </LinearLayout>
-                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp">
-                        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
-                            android:orientation="vertical">
-                            <TextView style="@style/OrbitQuickLabel" android:layout_width="match_parent"
-                                android:text="常规码率 · Mbps" android:labelFor="@+id/quick_bitrate"/>
-                            <EditText android:id="@id/quick_bitrate" android:layout_width="match_parent"
-                                android:layout_height="48dp" android:selectAllOnFocus="true" android:inputType="numberDecimal"
-                                android:textSize="17sp" android:textColor="@color/orbit_title" android:digits="0123456789.,"/>
+                    <LinearLayout android:id="@+id/quick_editor" android:layout_width="match_parent"
+                        android:layout_height="wrap_content" android:orientation="vertical">
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp" android:layout_marginBottom="10dp">
+                            <com.google.android.material.button.MaterialButton android:id="@+id/quick_latency" style="@style/OrbitPreset"
+                                android:text="低延迟"/>
+                            <com.google.android.material.button.MaterialButton android:id="@+id/quick_quality" style="@style/OrbitPreset"
+                                android:text="高画质" android:layout_marginStart="8dp" android:layout_marginEnd="8dp"/>
+                            <com.google.android.material.button.MaterialButton android:id="@+id/quick_economy" style="@style/OrbitPreset"
+                                android:text="省流量"/>
                         </LinearLayout>
-                        <Space android:layout_width="16dp" android:layout_height="1dp"/>
-                        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
-                            android:orientation="vertical">
-                            <TextView style="@style/OrbitQuickLabel" android:layout_width="match_parent"
-                                android:text="计费网络 · Mbps" android:labelFor="@+id/quick_metered"/>
-                            <EditText android:id="@id/quick_metered" android:layout_width="match_parent"
-                                android:layout_height="48dp" android:selectAllOnFocus="true" android:inputType="numberDecimal"
-                                android:textSize="17sp" android:textColor="@color/orbit_title" android:digits="0123456789.,"/>
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:gravity="center_vertical">
+                            <TextView style="@style/OrbitQuickLabel" android:text="分辨率" android:labelFor="@+id/quick_resolution"/>
+                            <Spinner android:id="@id/quick_resolution" android:layout_width="match_parent" android:layout_height="48dp"/>
                         </LinearLayout>
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:gravity="center_vertical">
+                            <TextView style="@style/OrbitQuickLabel" android:text="帧率" android:labelFor="@+id/quick_fps"/>
+                            <Spinner android:id="@id/quick_fps" android:layout_width="match_parent" android:layout_height="48dp"/>
+                        </LinearLayout>
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:gravity="center_vertical">
+                            <TextView style="@style/OrbitQuickLabel" android:text="帧调度" android:labelFor="@+id/quick_pacing"/>
+                            <Spinner android:id="@id/quick_pacing" android:layout_width="match_parent" android:layout_height="48dp"/>
+                        </LinearLayout>
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp">
+                            <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+                                android:orientation="vertical">
+                                <TextView style="@style/OrbitQuickLabel" android:layout_width="match_parent"
+                                    android:text="常规码率 · Mbps" android:labelFor="@+id/quick_bitrate"/>
+                                <EditText android:id="@id/quick_bitrate" android:layout_width="match_parent"
+                                    android:layout_height="48dp" android:selectAllOnFocus="true" android:inputType="numberDecimal"
+                                    android:textSize="17sp" android:textColor="@color/orbit_title" android:digits="0123456789.,"/>
+                            </LinearLayout>
+                            <Space android:layout_width="16dp" android:layout_height="1dp"/>
+                            <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+                                android:orientation="vertical">
+                                <TextView style="@style/OrbitQuickLabel" android:layout_width="match_parent"
+                                    android:text="计费网络 · Mbps" android:labelFor="@+id/quick_metered"/>
+                                <EditText android:id="@id/quick_metered" android:layout_width="match_parent"
+                                    android:layout_height="48dp" android:selectAllOnFocus="true" android:inputType="numberDecimal"
+                                    android:textSize="17sp" android:textColor="@color/orbit_title" android:digits="0123456789.,"/>
+                            </LinearLayout>
+                        </LinearLayout>
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp"
+                            android:text="计费网络填 0 时，使用常规码率的 ¼。" android:textColor="@color/orbit_muted" android:textSize="13sp"/>
                     </LinearLayout>
-                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp"
-                        android:text="计费网络填 0 时，使用常规码率的 ¼。" android:textColor="@color/orbit_muted" android:textSize="13sp"/>
                     <TextView android:id="@+id/quick_codec" android:layout_width="match_parent" android:layout_height="wrap_content"
                         android:layout_marginTop="4dp" android:textColor="@color/orbit_muted" android:textSize="13sp"/>
                 </LinearLayout>

@@ -6,6 +6,7 @@ import android.net.NetworkCapabilities;
 
 import androidx.preference.PreferenceManager;
 
+import com.limelight.OrbitVpnService;
 import com.limelight.profiles.ProfilesManager;
 import com.limelight.profiles.SettingsProfile;
 import com.limelight.shadows.ShadowGameManager;
@@ -41,10 +42,12 @@ public class OrbitRecommendationTest {
             assertEquals(60000, values.kbps);
         }
         assertEquals("60", suggest(LAN, tablet, LAN, UNKNOWN, false, false).values.fps);
-        assertEquals("60", suggest(LAN, tablet, null, WIFI, false, false).values.fps);
+        assertEquals("60", suggest(MANUAL, tablet, null, WIFI, false, false).values.fps);
         Recommendation other = suggest(LAN, tablet, DIRECT, WIFI, false, false);
         assertTrue(other.reason.contains("不同"));
-        assertEquals("60", other.values.fps);
+        assertTrue(other.reason.contains("通用预设"));
+        assertEquals("120", other.values.fps);
+        assertEquals(60000, suggest(LAN, tablet, DIRECT, MOBILE, true, false).values.kbps);
         assertEquals("50", suggest(LAN, new Screen(1366, 768, 50), LAN, WIFI, false, false).values.fps);
     }
 
@@ -65,6 +68,37 @@ public class OrbitRecommendationTest {
         assertEquals(10000, small.kbps);
     }
 
+    @Test public void smartLaunchUsesTheActualLinkAndLeavesOldBudgetsUntouched() {
+        Activity activity = Robolectric.buildActivity(Activity.class).create().get();
+        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(activity);
+        SharedPreferences.Editor editor = prefs.edit().putInt(LAN.prefix + BITRATE_PREF_STRING, 49000);
+        OrbitQuality.Mode.SMART.write(editor);
+        editor.apply();
+        String local = "192.168.20.5";
+        OrbitQuality lan = new OrbitQuality(prefs, readPreferences(activity), tablet, local, new Link(WIFI, false));
+        assertEquals("局域网 · 智能匹配", lan.sessionPlan());
+        assertEquals(60000, lan.config.bitrate);
+        assertEquals(120f, lan.config.fps, 0f);
+        OrbitQuality direct = new OrbitQuality(prefs, readPreferences(activity), tablet,
+                OrbitVpnService.HOST, new Link(WIFI, false));
+        assertEquals("异地直连 · 智能匹配", direct.sessionPlan());
+        assertEquals(25000, direct.config.bitrate);
+        assertEquals(2400, direct.config.width);
+        OrbitQuality metered = new OrbitQuality(prefs, readPreferences(activity), tablet,
+                OrbitVpnService.HOST, new Link(MOBILE, true));
+        assertEquals(10000, metered.config.bitrate);
+        assertEquals(1600, metered.config.width);
+        assertEquals(60f, metered.config.fps, 0f);
+        OrbitQuality other = new OrbitQuality(prefs, readPreferences(activity), tablet,
+                "example.org", new Link(WIFI, false));
+        assertTrue(other.awaitingRoute());
+        assertEquals(25000, other.config.bitrate);
+        assertEquals(49000, prefs.getInt(LAN.prefix + BITRATE_PREF_STRING, 0));
+        assertEquals(60000, lan.config.bitrate);
+        disableAutomatic(activity);
+        assertEquals(OrbitQuality.Mode.MANUAL, OrbitQuality.Mode.read(prefs));
+    }
+
     @Test public void vpnWithoutUnderlyingTransportDoesNotImplyWifi() {
         assertEquals(UNKNOWN, Transport.from(null));
         NetworkCapabilities vpn = org.mockito.Mockito.mock(NetworkCapabilities.class);
@@ -80,7 +114,8 @@ public class OrbitRecommendationTest {
         prefs.edit().putInt(BITRATE_PREF_STRING, 27500).putBoolean(AUTO, false).apply();
         PreferenceConfiguration config = readPreferences(activity);
         Map<String, ?> before = prefs.getAll();
-        recommend(activity, MANUAL, tablet, config, LAN);
+        Link link = Link.read(activity);
+        suggest(MANUAL, tablet, LAN, link.transport, link.metered, config.useVirtualDisplay);
         assertEquals(27500, config.bitrate);
         assertEquals(before, prefs.getAll());
         ProfilesManager manager = ProfilesManager.getInstance();

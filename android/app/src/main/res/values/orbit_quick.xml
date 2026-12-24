@@ -58,6 +58,14 @@
         <item name="android:textSize">14sp</item>
         <item name="android:textColor">@color/orbit_muted</item>
     </style>
+    <style name="OrbitQualityMode" parent="Widget.AppCompat.CompoundButton.RadioButton">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textColor">@color/orbit_title</item>
+    </style>
     <style name="OrbitPreset" parent="Widget.MaterialComponents.Button.TextButton">
         <item name="android:layout_width">0dp</item>
         <item name="android:layout_weight">1</item>
@@ -72,7 +80,7 @@
     </style>
     <string name="orbit_target">%1$s · 应用后在下次串流生效</string>
     <string name="orbit_codec_hint">编码偏好为%1$s，可在高级设置中更改。</string>
-    <string name="orbit_recommend_summary">%1$s · %2$s FPS · %3$s Mbps\n计费网络 %4$s Mbps · %5$s</string>
+    <string name="orbit_plan_summary">%1$s · %2$s FPS · %3$s Mbps</string>
     <string-array name="orbit_pacing_names">
         <item>四倍帧率（实验）</item>
         <item>双倍帧率（实验）</item>

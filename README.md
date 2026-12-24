@@ -2,7 +2,9 @@
 
 **用 Android 平板连接自己的 Windows 桌面。** 在家扫码配对，出门后通过点对点网络直连。电脑和触控屏各自保留一套适合自己的操作方式。
 
-**0.1.7 测试版** 新增画质推荐、平板分栏设置与串流键鼠条，改进触控手势及 Windows 窗口缩放。详见[使用指南](docs/USAGE.md)。
+**[0.1.7 测试版](https://github.com/kanze1/Orbit/releases/tag/v0.1.7)**　新增智能匹配、本次串流详情、平板分栏设置与串流键鼠条，改进触控手势及 Windows 窗口缩放。详见[使用指南](docs/USAGE.md)。
+
+[Windows 安装程序](https://github.com/kanze1/Orbit/releases/download/v0.1.7/Orbit-Windows-Setup.exe) · [Android 安装包](https://github.com/kanze1/Orbit/releases/download/v0.1.7/Orbit-Android.apk) · [校验值](https://github.com/kanze1/Orbit/releases/download/v0.1.7/SHA256SUMS.txt) · [稳定版](https://github.com/kanze1/Orbit/releases/latest)
 
 Windows 安装包未做 Authenticode 签名。首次安装串流引擎或启用异地直连时，电脑需要访问 GitHub 下载并校验对应的官方组件。Android APK 已签名。安装前核对随附的 SHA256SUMS.txt。
 
@@ -17,9 +19,9 @@ Windows 安装包未做 Authenticode 签名。首次安装串流引擎或启用�
 | 第一次连接 | 在同一家庭网络扫电脑上的配对码 | 出门前在电脑开启 Orbit Direct，扫描专用码并授权 Android VPN |
 | 之后连接 | 直接点电脑卡片 | 已保存直连记录时点「异地直连并打开桌面」 |
 | 视频路径 | 本地网络 | 加密 P2P 隧道，打洞失败时显示原因，不转发视频 |
-| 自动画质起点 | 原生分辨率，最高 120 FPS，60 Mbps | 原生分辨率，60 FPS，25 Mbps |
+| 按线路初始值 | 原生分辨率，最高 120 FPS，60 Mbps | 原生分辨率，60 FPS，25 Mbps |
 
-画质自动切换需在平板首页左下角开启。实际帧率取决于主机显示模式、编码、网络和终端解码能力。可单独设置计费网络的目标码率。
+在平板「串流设置 → 画质与网络」选择手动、按线路或智能匹配。智能匹配在连接时根据目标地址、屏幕及网络类型估算参数，保留原来的双档设置。实际帧率取决于主机显示模式、编码、网络和终端解码能力。可单独设置计费网络的目标码率。
 
 Windows 端提供任务栏快捷操作、托盘、插电睡眠检查、NVENC 参数和逐设备授权。Android 端支持触控、外接键鼠、切网重探、直连统计和退出串流后的可选断开计时。切换网络可能中断当前串流。
 

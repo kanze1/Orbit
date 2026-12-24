@@ -225,8 +225,25 @@ public class GameMenu implements Game.GameMenuCallbacks {
         showMenuDialog(getString(R.string.game_menu_server_cmd), options.toArray(new MenuOption[options.size()]));
     }
 
+    private void showStreamStatus() {
+        hideMenu();
+        Context themed = new ContextThemeWrapper(dialogScreenContext, game.getApplicationInfo().theme);
+        AlertDialog.Builder status = new AlertDialog.Builder(themed)
+                .setTitle("本次串流")
+                .setMessage(game.streamStatusDetails())
+                .setPositiveButton("关闭", null);
+        if (game.connected) {
+            status.setNeutralButton(game.isHudEnabled() ? "隐藏性能统计" : "显示性能统计",
+                    (dialog, which) -> {
+                        if (game.connected && !game.isFinishing() && !game.isDestroyed()) game.toggleHUD();
+                    });
+        }
+        currentDialog = status.show();
+    }
+
     public void showMenu(GameInputDevice device) {
         List<MenuOption> options = new ArrayList<>();
+        options.add(new MenuOption(game.streamStatusLabel(), this::showStreamStatus));
 
         if (dialogScreenContext == game && !game.isOnExternalDisplay()) {
             options.add(new MenuOption(game.inputBarVisible() ? "收起键鼠条" : "显示键鼠条", true, game::toggleInputBar));
