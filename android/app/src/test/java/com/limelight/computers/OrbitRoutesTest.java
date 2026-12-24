@@ -48,15 +48,18 @@ public class OrbitRoutesTest {
     @Test public void invalidServerFieldsCannotEscapeAsUncheckedExceptions() throws Exception {
         NvHTTP http = new NvHTTP(LAN, 47984, "test", null,
                 new AndroidCryptoProvider(ApplicationProvider.getApplicationContext()));
-        assertEquals(47984, http.getHttpsPort("<root/>"));
-        assertEquals(47989, http.getExternalPort("<root/>"));
-        assertEquals(65535, http.getHttpsPort("<root><HttpsPort>65535</HttpsPort></root>"));
+        assertThrows(org.xmlpull.v1.XmlPullParserException.class, () -> http.getComputerDetails("<root/>"));
+        assertThrows(org.xmlpull.v1.XmlPullParserException.class, () ->
+                http.getServerCodecModeSupport("<root status_code='200'><ServerCodecModeSupport>?</ServerCodecModeSupport></root>"));
+        assertEquals(47984, http.getHttpsPort("<root status_code='200'/>"));
+        assertEquals(47989, http.getExternalPort("<root status_code='200'/>"));
+        assertEquals(65535, http.getHttpsPort("<root status_code='200'><HttpsPort>65535</HttpsPort></root>"));
         for (String value : new String[]{"invalid", "0", "-1", "65536"}) {
-            assertThrows(IOException.class, () -> http.getHttpsPort("<root><HttpsPort>" + value + "</HttpsPort></root>"));
-            assertThrows(IOException.class, () -> http.getExternalPort("<root><ExternalPort>" + value + "</ExternalPort></root>"));
+            assertThrows(IOException.class, () -> http.getHttpsPort("<root status_code='200'><HttpsPort>" + value + "</HttpsPort></root>"));
+            assertThrows(IOException.class, () -> http.getExternalPort("<root status_code='200'><ExternalPort>" + value + "</ExternalPort></root>"));
         }
         assertThrows(org.xmlpull.v1.XmlPullParserException.class, () ->
-                http.getCurrentGame("<root><state>SUNSHINE_SERVER_BUSY</state><currentgame>?</currentgame></root>"));
+                http.getCurrentGame("<root status_code='200'><state>SUNSHINE_SERVER_BUSY</state><currentgame>?</currentgame></root>"));
     }
 
     @Test public void preferVerifiedTunnelAndNeverPollOverlayAsLan() {

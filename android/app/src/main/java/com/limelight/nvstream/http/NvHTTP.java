@@ -293,12 +293,28 @@ public class NvHTTP {
         return getXmlArray(new StringReader(str), tagname, throwIfMissing);
     }
     
-    private static void verifyResponseStatus(XmlPullParser xpp) throws HostHttpResponseException {
+    private static long number(String value, String field) throws XmlPullParserException {
+        try {
+            return Long.parseLong(value);
+        } catch (NumberFormatException e) {
+            throw new XmlPullParserException("Invalid " + field);
+        }
+    }
+
+    private static int integer(String value, String field) throws XmlPullParserException {
+        long n = number(value, field);
+        if (n < Integer.MIN_VALUE || n > Integer.MAX_VALUE) throw new XmlPullParserException("Invalid " + field);
+        return (int)n;
+    }
+
+    private static void verifyResponseStatus(XmlPullParser xpp) throws HostHttpResponseException, XmlPullParserException {
         // We use Long.parseLong() because in rare cases GFE can send back a status code of
         // 0xFFFFFFFF, which will cause Integer.parseInt() to throw a NumberFormatException due
         // to exceeding Integer.MAX_VALUE. We'll get the desired error code of -1 by just casting
         // the resulting long into an int.
-        int statusCode = (int)Long.parseLong(xpp.getAttributeValue(XmlPullParser.NO_NAMESPACE, "status_code"));
+        long raw = number(xpp.getAttributeValue(XmlPullParser.NO_NAMESPACE, "status_code"), "status_code");
+        if (raw < Integer.MIN_VALUE || raw > 0xffffffffL) throw new XmlPullParserException("Invalid status_code");
+        int statusCode = (int)raw;
         if (statusCode != 200) {
             String statusMsg = xpp.getAttributeValue(XmlPullParser.NO_NAMESPACE, "status_message");
             if (statusCode == -1 && "Invalid".equals(statusMsg)) {
@@ -340,11 +356,11 @@ public class NvHTTP {
 
         String permStr = getXmlString(serverInfo, "Permission", false);
         if (permStr != null) {
-            try {
-                details.permission = Integer.parseInt(permStr);
-            } catch (Exception ignored) {
-                details.permission = -1;
+            long permission = number(permStr, "Permission");
+            if (permission < Integer.MIN_VALUE || permission > 0xffffffffL) {
+                throw new XmlPullParserException("Invalid Permission");
             }
+            details.permission = (int)permission;
         }
 
         details.httpsPort = getHttpsPort(serverInfo);
@@ -499,7 +515,7 @@ public class NvHTTP {
         // MaxLumaPixelsH264 wasn't present on old GFE versions
         String str = getXmlString(serverInfo, "MaxLumaPixelsH264", false);
         if (str != null) {
-            return Long.parseLong(str);
+            return number(str, "MaxLumaPixelsH264");
         } else {
             return 0;
         }
@@ -509,7 +525,7 @@ public class NvHTTP {
         // MaxLumaPixelsHEVC wasn't present on old GFE versions
         String str = getXmlString(serverInfo, "MaxLumaPixelsHEVC", false);
         if (str != null) {
-            return Long.parseLong(str);
+            return number(str, "MaxLumaPixelsHEVC");
         } else {
             return 0;
         }
@@ -527,7 +543,7 @@ public class NvHTTP {
         // ServerCodecModeSupport wasn't present on old GFE versions
         String str = getXmlString(serverInfo, "ServerCodecModeSupport", false);
         if (str != null) {
-            return Long.parseLong(str);
+            return number(str, "ServerCodecModeSupport");
         } else {
             return 0;
         }
@@ -558,11 +574,7 @@ public class NvHTTP {
         // has the semantics that its name would indicate. To contain the effects of this change as much
         // as possible, we'll force the current game to zero if the server isn't in a streaming session.
         if (getXmlString(serverInfo, "state", true).endsWith("_SERVER_BUSY")) {
-            try {
-                return Integer.parseInt(getXmlString(serverInfo, "currentgame", true));
-            } catch (NumberFormatException e) {
-                throw new XmlPullParserException("Invalid current game ID");
-            }
+            return integer(getXmlString(serverInfo, "currentgame", true), "currentgame");
         }
         else {
             return 0;
@@ -663,7 +675,7 @@ public class NvHTTP {
                 } else if (currentTag.peek().equals("UUID")) {
                     app.setAppUUID(xpp.getText());
                 } else if (currentTag.peek().equals("IDX")) {
-                    app.setAppIndex(Integer.parseInt(xpp.getText()));
+                    app.setAppIndex(integer(xpp.getText(), "IDX"));
                 } else if (currentTag.peek().equals("ID")) {
                     app.setAppId(xpp.getText());
                 } else if (currentTag.peek().equals("IsHdrSupported")) {
@@ -736,15 +748,15 @@ public class NvHTTP {
     public int[] getServerAppVersionQuad(String serverInfo) throws XmlPullParserException, IOException {
         String serverVersion = getServerVersion(serverInfo);
         if (serverVersion == null) {
-            throw new IllegalArgumentException("Missing server version field");
+            throw new XmlPullParserException("Missing server version field");
         }
         String[] serverVersionSplit = serverVersion.split("\\.");
         if (serverVersionSplit.length != 4) {
-            throw new IllegalArgumentException("Malformed server version field: "+serverVersion);
+            throw new XmlPullParserException("Malformed server version field: "+serverVersion);
         }
         int[] ret = new int[serverVersionSplit.length];
         for (int i = 0; i < ret.length; i++) {
-            ret[i] = Integer.parseInt(serverVersionSplit[i]);
+            ret[i] = integer(serverVersionSplit[i], "appversion");
         }
         return ret;
     }
