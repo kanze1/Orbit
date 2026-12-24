@@ -21,7 +21,6 @@ import com.limelight.preferences.GlPreferences;
 import com.limelight.preferences.OrbitQuickSettings;
 import com.limelight.preferences.OrbitQuality;
 import com.limelight.preferences.PreferenceConfiguration;
-import com.limelight.preferences.StreamSettings;
 import com.limelight.profiles.ProfilesManager;
 import com.limelight.ui.AdapterFragment;
 import com.limelight.ui.AdapterFragmentCallbacks;
@@ -175,15 +174,11 @@ public class PcView extends AppCompatActivity implements AdapterFragmentCallback
         findViewById(R.id.orbit_scan).setOnClickListener(v ->
                 scan.launch(new Intent(this, OrbitScanActivity.class)));
         findViewById(R.id.orbit_direct).setOnClickListener(v -> OrbitDirect.manage(this, (uuid, key) -> onDirectReady(uuid, key, false)));
-        findViewById(R.id.orbit_summary).setOnClickListener(v ->
-                OrbitQuickSettings.show(this, previewHost(), this::updateDisplaySummary));
+        OnClickListener openSettings = v ->
+                OrbitQuickSettings.show(this, previewHost(), this::updateDisplaySummary);
+        findViewById(R.id.orbit_summary).setOnClickListener(openSettings);
+        settingsButton.setOnClickListener(openSettings);
         updateDisplaySummary();
-        settingsButton.setOnClickListener(new OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                startActivity(new Intent(PcView.this, StreamSettings.class));
-            }
-        });
         addComputerButton.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -361,6 +356,7 @@ public class PcView extends AppCompatActivity implements AdapterFragmentCallback
         findViewById(R.id.orbit_scan).setEnabled(!busy);
         findViewById(R.id.orbit_direct).setEnabled(!busy);
         findViewById(R.id.orbit_summary).setEnabled(!busy);
+        findViewById(R.id.settingsButton).setEnabled(!busy);
         findViewById(R.id.manuallyAddPc).setEnabled(!busy);
     }
 

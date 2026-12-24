@@ -17,7 +17,7 @@ public partial class PowerWindow : Window
     public PowerWindow()
     {
         InitializeComponent();
-        MaxHeight = SystemParameters.WorkArea.Height;
+        SettingsLayout.Fit(this);
         Loaded += (_, _) => RefreshStatus();
     }
 

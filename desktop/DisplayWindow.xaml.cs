@@ -12,7 +12,7 @@ public partial class DisplayWindow : Window
     internal DisplayWindow(DisplayTopology display, int connected, VirtualDesktopState? state, string? unavailable)
     {
         InitializeComponent();
-        MaxHeight = SystemParameters.WorkArea.Height;
+        SettingsLayout.Fit(this);
         ShowSummary(Summary, display, connected);
         bool enabled = state?.Enabled == true;
         Change.Content = enabled ? "移除临时虚拟桌面" : "添加临时虚拟桌面";

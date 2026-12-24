@@ -1,13 +1,16 @@
 package com.limelight.preferences;
 
 import android.app.Activity;
-import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.EditText;
 import android.widget.RadioGroup;
+import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
 
@@ -17,6 +20,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.switchmaterial.SwitchMaterial;
 import com.limelight.EditProfileActivity;
 import com.limelight.OrbitArt;
+import com.limelight.OrbitInputBar;
 import com.limelight.R;
 import com.limelight.preferences.OrbitQuality.Route;
 import com.limelight.preferences.OrbitQuality.Screen;
@@ -28,11 +32,21 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 
 /** Manual, LAN and direct configurations are independent drafts until Apply. */
 public final class OrbitQuickSettings {
-    private final Spinner resolution, fps, pacing, motion;
+    private final Activity activity;
+    private final View panel;
+    private final Screen screen;
+    private final PreferenceConfiguration base;
+    private final Route previewRoute;
+    private final RadioGroup sections;
+    private final Spinner resolution, fps, pacing, motion, touch;
+    private final SwitchMaterial gestures, back, floating, bar;
+    private final boolean wasBar;
+    private final int wasTouch;
     private final EditText bitrate, metered;
     private final List<String> resolutions = new ArrayList<>(), rates = new ArrayList<>(), modes = new ArrayList<>();
     private final SettingsProfile profile;
@@ -43,11 +57,26 @@ public final class OrbitQuickSettings {
     private Route editing;
 
     private OrbitQuickSettings(Activity activity, String host, View panel) {
+        this.activity = activity;
+        this.panel = panel;
+        previewRoute = host == null ? null : Route.forHost(host);
+        sections = panel.findViewById(R.id.quick_sections);
+        sections.check(R.id.quick_nav_display);
+        sections.setOnCheckedChangeListener((group, id) -> {
+            showSection();
+            if (OrbitArt.requestedFps(activity, true) == 0) return;
+            View section = panel.findViewById(id == R.id.quick_nav_input ? R.id.quick_input_page
+                    : id == R.id.quick_nav_quality ? R.id.quick_quality_page : R.id.quick_display_page);
+            section.animate().cancel();
+            section.setAlpha(.5f);
+            section.animate().alpha(1f)
+                    .setDuration(activity.getResources().getInteger(android.R.integer.config_shortAnimTime)).start();
+        });
         ProfilesManager profiles = ProfilesManager.getInstance();
         profile = profiles.getActive();
         SharedPreferences prefs = profiles.getOverlayingSharedPreferences(activity);
-        PreferenceConfiguration base = PreferenceConfiguration.readPreferences(activity, prefs);
-        Screen screen = Screen.read(activity);
+        base = PreferenceConfiguration.readPreferences(activity, prefs);
+        screen = Screen.read(activity);
         wasAutomatic = prefs.getBoolean(OrbitQuality.AUTO, false);
         for (Route route : Route.values()) {
             original.put(route, Values.read(prefs, route, screen, base));
@@ -60,9 +89,13 @@ public final class OrbitQuickSettings {
         wasVirtual = base.useVirtualDisplay;
         display = panel.findViewById(R.id.quick_display);
         TextView displayHint = panel.findViewById(R.id.quick_display_hint);
-        display.setOnCheckedChangeListener((group, id) -> displayHint.setText(id == R.id.quick_virtual
-                ? "电脑会多出一块可移入鼠标和窗口的区域。请先在电脑端「管理设置」启用 Orbit Virtual Desktop。切换前请结束原会话。"
-                : "保留当前显示布局，电脑上也能看到你的操作。切换前请结束原会话。"));
+        display.setOnCheckedChangeListener((group, id) -> {
+            base.useVirtualDisplay = id == R.id.quick_virtual;
+            displayHint.setText(base.useVirtualDisplay
+                    ? "电脑会多出一块可移入鼠标和窗口的区域。请先在电脑端「管理设置 → 桌面与虚拟屏」添加临时虚拟桌面。切换前请结束原会话。"
+                    : "保留当前显示布局，电脑上也能看到你的操作。切换前请结束原会话。");
+            if (editing != null) previewRecommendation();
+        });
         display.check(wasVirtual ? R.id.quick_virtual : R.id.quick_shared);
         TextView codec = panel.findViewById(R.id.quick_codec);
         codec.setText(activity.getString(R.string.orbit_codec_hint, codecLabel(base.videoFormat)));
@@ -103,6 +136,34 @@ public final class OrbitQuickSettings {
         choices(pacing, pacingLabels);
         choices(motion, Arrays.asList(activity.getResources().getStringArray(R.array.orbit_motion_modes)));
         motion.setSelection(OrbitArt.motionMode(activity));
+        touch = panel.findViewById(R.id.quick_touch);
+        wasTouch = OrbitMouseMode.read(prefs);
+        List<String> labels = new ArrayList<>();
+        for (String mode : activity.getResources().getStringArray(R.array.mouse_mode_values)) {
+            labels.add(OrbitMouseMode.shortLabel(Integer.parseInt(mode)));
+        }
+        choices(touch, labels);
+        touch.setSelection(wasTouch);
+        gestures = panel.findViewById(R.id.quick_gestures);
+        back = panel.findViewById(R.id.quick_back);
+        floating = panel.findViewById(R.id.quick_floating);
+        gestures.setChecked(base.enableMultiTouchGestures);
+        back.setChecked(base.enableBackMenu);
+        floating.setChecked(base.enableFloatingButton);
+        bar = panel.findViewById(R.id.quick_bar);
+        wasBar = prefs.getBoolean(OrbitInputBar.SHOW_ON_CONNECT, false);
+        bar.setChecked(wasBar);
+        panel.findViewById(R.id.quick_try_bar).setOnClickListener(
+                v -> OrbitInputBar.preview(activity, touch.getSelectedItemPosition()));
+        touch.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                describeInput();
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) {}
+        });
+        gestures.setOnCheckedChangeListener((v, checked) -> describeInput());
+        back.setOnCheckedChangeListener((v, checked) -> describeInput());
+        describeInput();
 
         SwitchMaterial automatic = panel.findViewById(R.id.quick_auto);
         RadioGroup routes = panel.findViewById(R.id.quick_routes);
@@ -130,9 +191,55 @@ public final class OrbitQuickSettings {
         panel.findViewById(R.id.quick_latency).setOnClickListener(v ->
                 fill(new Values(medium, screen.fastRate, "latency", 24000, 12000)));
         panel.findViewById(R.id.quick_quality).setOnClickListener(v ->
-                fill(new Values(full, "60", "balanced", 45000, 15000)));
+                fill(new Values(full, screen.standardRate(), "balanced", 45000, 15000)));
         panel.findViewById(R.id.quick_economy).setOnClickListener(v ->
                 fill(new Values(half, "30", "balanced", 8000, 4000)));
+    }
+
+    private void describeInput() {
+        int mode = touch.getSelectedItemPosition();
+        gestures.setVisibility(mode == OrbitMouseMode.TOUCH ? View.VISIBLE : View.GONE);
+        floating.setEnabled(back.isChecked());
+        TextView hint = panel.findViewById(R.id.quick_gesture_hint);
+        String text;
+        if (mode == OrbitMouseMode.OFF) text = "触摸已关闭。请使用外接键鼠，或通过串流菜单切换模式。";
+        else if (mode == OrbitMouseMode.TOUCH && !gestures.isChecked()) text = "多指操作交给电脑处理。开启后可用三指和四指轻点呼出键盘。";
+        else text = "三指轻点切换系统软键盘，四指轻点切换虚拟全键盘。"
+                + (back.isChecked() ? "五指轻点打开串流菜单。" : "");
+        if (mode == OrbitMouseMode.TRACKPAD) text = "单指移动指针，轻点左键，双指轻点右键、滑动滚动，双击后拖动窗口。" + text;
+        if (mode == OrbitMouseMode.POINT) text = "点按左键，长按右键，按住移动可拖动。" + text;
+        if (mode == OrbitMouseMode.GAMING) text = "长按后拖动可移动窗口。" + text;
+        if (mode == OrbitMouseMode.SWAPPED) text = "单点指向鼠标，左右键互换。" + text;
+        hint.setText(text);
+    }
+
+    private void showSection() {
+        boolean wide = sections.getVisibility() == View.VISIBLE;
+        int id = sections.getCheckedRadioButtonId();
+        panel.findViewById(R.id.quick_display_page).setVisibility(!wide || id == R.id.quick_nav_display ? View.VISIBLE : View.GONE);
+        panel.findViewById(R.id.quick_quality_page).setVisibility(!wide || id == R.id.quick_nav_quality ? View.VISIBLE : View.GONE);
+        panel.findViewById(R.id.quick_input_page).setVisibility(!wide || id == R.id.quick_nav_input ? View.VISIBLE : View.GONE);
+        panel.findViewById(R.id.quick_scroll).scrollTo(0, 0);
+    }
+
+    private void layout(Window window) {
+        float density = activity.getResources().getDisplayMetrics().density;
+        int width = activity.getResources().getConfiguration().screenWidthDp;
+        window.setLayout(Math.round(Math.min(width, 900) * density), ViewGroup.LayoutParams.WRAP_CONTENT);
+        ScrollView scroll = panel.findViewById(R.id.quick_scroll);
+        // Use available dialog width, including in split screen. Only reflow at the breakpoint.
+        View body = panel.findViewById(R.id.quick_body);
+        body.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            boolean wide = right - left >= 660 * density && activity.getResources().getConfiguration().screenHeightDp >= 440;
+            if (wide == (sections.getVisibility() == View.VISIBLE)) return;
+            sections.setVisibility(wide ? View.VISIBLE : View.GONE);
+            ViewGroup.LayoutParams params = scroll.getLayoutParams();
+            params.height = wide ? Math.round(Math.min(480,
+                    activity.getResources().getConfiguration().screenHeightDp - 216) * density)
+                    : ViewGroup.LayoutParams.WRAP_CONTENT;
+            scroll.setLayoutParams(params);
+            showSection();
+        });
     }
 
     private static String codecLabel(PreferenceConfiguration.FormatOption format) {
@@ -158,6 +265,26 @@ public final class OrbitQuickSettings {
     private void editRoute(Route route) {
         editing = route;
         fill(drafts.get(route));
+        TextView hint = panel.findViewById(R.id.quick_route_hint);
+        hint.setText(route == Route.MANUAL ? "手动方案用于所有连接。自动切换时会保留这份设置。"
+                : "正在编辑" + route.label + "方案。连接时自动选档，高级设置中的手动画质不生效。");
+        previewRecommendation();
+    }
+
+    private void previewRecommendation() {
+        OrbitQuality.Recommendation recommendation =
+                OrbitQuality.recommend(activity, editing, screen, base, previewRoute);
+        Values values = recommendation.values;
+        TextView preview = panel.findViewById(R.id.quick_preview);
+        TextView reason = panel.findViewById(R.id.quick_reason);
+        preview.setText(activity.getString(R.string.orbit_recommend_summary,
+                values.size.replace("x", " × "), values.fps, OrbitQuality.mbps(values.kbps),
+                OrbitQuality.mbps(values.metered), "latency".equals(values.pacing) ? "延迟优先" : "均衡"));
+        reason.setText(recommendation.reason + " 未测速，仅供参考。");
+        panel.findViewById(R.id.quick_recommend).setOnClickListener(v -> {
+            fill(values);
+            v.announceForAccessibility("已填入当前方案，点应用保存");
+        });
     }
 
     private void fill(Values values) {
@@ -184,6 +311,7 @@ public final class OrbitQuickSettings {
         int normal = kbps(bitrate.getText().toString(), false);
         int limited = kbps(metered.getText().toString(), true);
         if (normal < 0 || limited < 0) {
+            sections.check(R.id.quick_nav_quality);
             EditText field = normal < 0 ? bitrate : metered;
             field.requestFocus();
             field.setError(normal < 0 ? "请输入 0.5 至 300 Mbps" : "请输入 0 或 0.5 至 300 Mbps");
@@ -196,23 +324,44 @@ public final class OrbitQuickSettings {
         return true;
     }
 
-    private boolean apply(Context context) {
-        if (!capture()) return false;
+    private void writeChanges(SharedPreferences.Editor editor) {
         boolean automatic = editing != Route.MANUAL;
         boolean virtual = display.getCheckedRadioButtonId() == R.id.quick_virtual;
-        OrbitQuality.edit(context, profile, editor -> {
-            if (virtual != wasVirtual) editor.putBoolean(PreferenceConfiguration.USE_VIRTUAL_DISPLAY_PREF_STRING, virtual);
-            if (automatic != wasAutomatic) editor.putBoolean(OrbitQuality.AUTO, automatic);
-            if (automatic) {
-                drafts.get(Route.LAN).writeChanges(editor, Route.LAN, original.get(Route.LAN));
-                drafts.get(Route.DIRECT).writeChanges(editor, Route.DIRECT, original.get(Route.DIRECT));
-            } else {
-                drafts.get(Route.MANUAL).writeChanges(editor, Route.MANUAL, original.get(Route.MANUAL));
-            }
-        });
+        if (virtual != wasVirtual) editor.putBoolean(PreferenceConfiguration.USE_VIRTUAL_DISPLAY_PREF_STRING, virtual);
+        if (automatic != wasAutomatic) editor.putBoolean(OrbitQuality.AUTO, automatic);
+        for (Route route : Route.values()) drafts.get(route).writeChanges(editor, route, original.get(route));
+        if (touch.getSelectedItemPosition() != wasTouch)
+            editor.putString(OrbitMouseMode.KEY, String.valueOf(touch.getSelectedItemPosition()));
+        if (gestures.isChecked() != base.enableMultiTouchGestures)
+            editor.putBoolean("checkbox_multi_touch_gestures", gestures.isChecked());
+        if (back.isChecked() != base.enableBackMenu)
+            editor.putBoolean("checkbox_enable_quit_dialog", back.isChecked());
+        if (bar.isChecked() != wasBar)
+            editor.putBoolean(OrbitInputBar.SHOW_ON_CONNECT, bar.isChecked());
+        if (floating.isChecked() != base.enableFloatingButton)
+            editor.putBoolean("checkbox_enable_floating_button", floating.isChecked());
+    }
+
+    private boolean hasChanges() {
+        SharedPreferences changes = new EditProfileActivity.InMemorySharedPreferences(new HashMap<>());
+        SharedPreferences.Editor editor = changes.edit();
+        writeChanges(editor);
+        editor.apply();
+        return !changes.getAll().isEmpty() || motion.getSelectedItemPosition() != OrbitArt.motionMode(activity);
+    }
+
+    private void apply(Runnable refresh) {
+        OrbitQuality.edit(activity, profile, this::writeChanges);
         int selected = motion.getSelectedItemPosition();
-        if (selected != OrbitArt.motionMode(context)) OrbitArt.setMotionMode(context, selected);
-        return true;
+        if (selected != OrbitArt.motionMode(activity)) OrbitArt.setMotionMode(activity, selected);
+        refresh.run();
+    }
+
+    private void openAdvanced(AlertDialog dialog) {
+        dialog.dismiss();
+        Intent intent = profile == null ? new Intent(activity, StreamSettings.class)
+                : new Intent(activity, EditProfileActivity.class).putExtra("profileUuid", profile.getUuid().toString());
+        activity.startActivity(intent);
     }
 
     public static AlertDialog show(Activity activity, String host, Runnable refresh) {
@@ -222,17 +371,32 @@ public final class OrbitQuickSettings {
                 .setView(panel)
                 .setNegativeButton("取消", null)
                 .setPositiveButton("应用", null)
-                .setNeutralButton("完整设置", (d, which) -> {
-                    Intent intent = controls.profile == null ? new Intent(activity, StreamSettings.class)
-                            : new Intent(activity, EditProfileActivity.class)
-                                    .putExtra("profileUuid", controls.profile.getUuid().toString());
-                    activity.startActivity(intent);
-                })
+                .setNeutralButton("高级设置", null)
                 .show();
+        controls.layout(dialog.getWindow());
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(activity.getColor(R.color.orbit_setting_ink));
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(activity.getColor(R.color.orbit_muted));
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setTextColor(activity.getColor(R.color.orbit_title));
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            if (!controls.apply(activity)) return;
+            if (!controls.capture()) return;
+            controls.apply(refresh);
             dialog.dismiss();
-            refresh.run();
+        });
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
+            if (!controls.capture()) return;
+            if (!controls.hasChanges()) {
+                controls.openAdvanced(dialog);
+                return;
+            }
+            new MaterialAlertDialogBuilder(activity)
+                    .setTitle("进入高级设置前应用更改？")
+                    .setPositiveButton("应用并进入", (d, which) -> {
+                        controls.apply(refresh);
+                        controls.openAdvanced(dialog);
+                    })
+                    .setNegativeButton("继续编辑", null)
+                    .setNeutralButton("放弃更改", (d, which) -> controls.openAdvanced(dialog))
+                    .show();
         });
         return dialog;
     }

@@ -1,6 +1,6 @@
-# Orbit 0.1.6 · Windows 组件与源码
+# Orbit 0.1.7 · Windows 组件与源码
 
-© 2026 kanze1。2026-12-25 增加屏幕状态与临时虚拟桌面管理。Orbit 自有代码以 GNU GPL 第 3 版分发，不提供担保。安装目录的 Notices 中提供 Orbit-GPL-3.0.txt 和第三方声明。对应源码与构建脚本随安装包提供，见 Orbit-Source-0.1.6.zip。各上游组件保留其原许可。
+© 2026 kanze1。2026-12-25 改进设置窗口的显示缩放适配。Orbit 自有代码以 GNU GPL 第 3 版分发，不提供担保。安装目录的 Notices 中提供 Orbit-GPL-3.0.txt 和第三方声明。对应源码与构建脚本随安装包提供，见 Orbit-Source-0.1.7.zip。各上游组件保留其原许可。
 
 ## 随 Windows 安装包分发
 

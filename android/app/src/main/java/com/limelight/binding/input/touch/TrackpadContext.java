@@ -22,7 +22,6 @@ public class TrackpadContext implements TouchContext {
     private double distanceMoved;
     private int pointerCount;
     private int maxPointerCountInGesture;
-    private boolean isClickPending;
     private boolean isDblClickPending;
     private boolean isFlicking;
     private double velocityX = 0.0;
@@ -33,6 +32,7 @@ public class TrackpadContext implements TouchContext {
     private final NvConnection conn;
     private final int actionIndex;
     private final Handler handler;
+    private final TouchMouseButton button;
 
     private boolean swapAxis = false;
     private float sensitivityX = 1;
@@ -55,6 +55,7 @@ public class TrackpadContext implements TouchContext {
         this.conn = conn;
         this.actionIndex = actionIndex;
         this.handler = new Handler(Looper.getMainLooper());
+        this.button = new TouchMouseButton(conn, handler);
     }
 
     public TrackpadContext(NvConnection conn, int actionIndex, boolean swapAxis, int sensitivityX, int sensitivityY) {
@@ -96,7 +97,7 @@ public class TrackpadContext implements TouchContext {
             if (Math.sqrt(velocityX * velocityX + velocityY * velocityY) * MOMENTUM_FRAME_INTERVAL_MS < 0.5) {
                 isFlicking = false;
                 if (confirmedDrag) {
-                    conn.sendMouseButtonUp(getMouseButtonIndex());
+                    button.release();
                     confirmedDrag = false;
                 }
             }
@@ -174,19 +175,18 @@ public class TrackpadContext implements TouchContext {
         }
     }
 
+    private void stopMomentum() {
+        isFlicking = false;
+        handler.removeCallbacks(momentumRunnable);
+        handler.removeCallbacks(scrollMomentumRunnable);
+        if (confirmedDrag) button.release();
+        confirmedDrag = isDblClickPending = false;
+    }
+
     @Override
     public boolean touchDownEvent(int eventX, int eventY, long eventTime, boolean isNewFinger) {
-        if (isFlicking) {
-            isFlicking = false;
-            handler.removeCallbacksAndMessages(null);
-        }
-
-        originalTouchX = lastTouchX = eventX;
-        originalTouchY = lastTouchY = eventY;
-
-        pendingDeltaX = pendingDeltaY = 0;
-
         if (isNewFinger) {
+            stopMomentum();
             // A completely new gesture has started.
             // Cancel any pending scroll->move transition.
             handler.removeCallbacks(scrollTransitionRunnable);
@@ -198,20 +198,7 @@ public class TrackpadContext implements TouchContext {
             velocityX = 0;
             velocityY = 0;
             lastMoveTime = eventTime;
-            if (isClickPending) {
-                isClickPending = false;
-                isDblClickPending = true;
-                confirmedDrag = true;
-            }
-        } else {
-            // Second finger released, should trigger right click immediately
-            if (pointerCount == 1 && !confirmedMove) {
-                conn.sendMouseButtonDown(MouseButtonPacket.BUTTON_RIGHT);
-                conn.sendMouseButtonUp(MouseButtonPacket.BUTTON_RIGHT);
-                isClickPending = false;
-                isDblClickPending = false;
-                confirmedDrag = false;
-            }
+            confirmedDrag = isDblClickPending = button.continuePress(getMouseButtonIndex());
         }
 
         originalTouchX = lastTouchX = eventX;
@@ -240,37 +227,22 @@ public class TrackpadContext implements TouchContext {
         byte buttonIndex = getMouseButtonIndex();
 
         if (isDblClickPending) {
-            handler.removeCallbacksAndMessages(null);
-            conn.sendMouseButtonUp(buttonIndex);
-            conn.sendMouseButtonDown(buttonIndex);
-            conn.sendMouseButtonUp(buttonIndex);
-            isClickPending = false;
-            confirmedDrag = false;
+            button.press(buttonIndex);
+            button.release();
+            confirmedDrag = isDblClickPending = false;
         }
         else if (confirmedDrag) {
-            handler.removeCallbacksAndMessages(null);
-
             double speed = Math.sqrt(velocityX * velocityX + velocityY * velocityY);
             if (speed > FLICK_THRESHOLD) {
                 isFlicking = true;
                 handler.post(momentumRunnable);
             } else {
-                conn.sendMouseButtonUp(buttonIndex);
+                button.release();
                 confirmedDrag = false;
             }
         }
         else if (isTap(eventTime)) {
-            conn.sendMouseButtonDown(buttonIndex);
-            isClickPending = true;
-
-            handler.removeCallbacksAndMessages(null);
-            handler.postDelayed(() -> {
-                if (isClickPending) {
-                    conn.sendMouseButtonUp(buttonIndex);
-                    isClickPending = false;
-                }
-                isDblClickPending = false;
-            }, CLICK_RELEASE_DELAY);
+            button.tap(buttonIndex, CLICK_RELEASE_DELAY);
         }
         else if (confirmedMove) {
             // This was a move/scroll that wasn't a drag or tap. Let's see if we should flick.
@@ -397,15 +369,10 @@ public class TrackpadContext implements TouchContext {
     @Override
     public void cancelTouch() {
         cancelled = true;
-
-        if (isFlicking) {
-            isFlicking = false;
-            handler.removeCallbacksAndMessages(null);
-        }
-
-        if (confirmedDrag) {
-            conn.sendMouseButtonUp(getMouseButtonIndex());
-        }
+        stopMomentum();
+        handler.removeCallbacks(scrollTransitionRunnable);
+        isScrollTransitioning = false;
+        button.release();
     }
 
     @Override
@@ -415,7 +382,7 @@ public class TrackpadContext implements TouchContext {
 
     @Override
     public void setPointerCount(int pointerCount) {
-        if (this.pointerCount == 2 && pointerCount == 1) {
+        if (!cancelled && this.pointerCount == 2 && pointerCount == 1) {
             // We just finished a 2-finger scroll.
             // Block mouse movement for a short period to avoid stray movement
             // from the remaining finger before it's lifted.
@@ -427,13 +394,11 @@ public class TrackpadContext implements TouchContext {
             isScrollTransitioning = false;
         }
 
-        if (pointerCount < this.pointerCount && confirmedDrag && !isFlicking) {
-            conn.sendMouseButtonUp(getMouseButtonIndex());
-            confirmedDrag = false;
+        if (pointerCount != this.pointerCount && confirmedDrag && !isFlicking) {
+            button.release();
+            confirmedDrag = isDblClickPending = false;
             confirmedMove = false;
             confirmedScroll = false;
-            isClickPending = false;
-            isDblClickPending = false;
         }
 
         this.pointerCount = pointerCount;

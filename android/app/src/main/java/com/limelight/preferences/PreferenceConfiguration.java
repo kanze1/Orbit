@@ -875,29 +875,7 @@ public class PreferenceConfiguration {
         config.multiController = prefs.getBoolean(MULTI_CONTROLLER_PREF_STRING, DEFAULT_MULTI_CONTROLLER);
         config.usbDriver = prefs.getBoolean(USB_DRIVER_PREF_SRING, DEFAULT_USB_DRIVER);
 
-        // Read mouse mode and set touch settings accordingly
-        String mouseMode = prefs.getString("mouse_mode_list", "0");
-        int mouseModeInt = Integer.parseInt(mouseMode);
-        switch (mouseModeInt) {
-            case 0: // Multi-touch
-                config.enableMultiTouchScreen = true;
-                config.touchscreenTrackpad = false;
-                break;
-            case 1: // Normal mouse
-            case 5: // Normal mouse with swapped buttons
-                config.enableMultiTouchScreen = false;
-                config.touchscreenTrackpad = false;
-                break;
-            case 2: // Trackpad (natural)
-            case 3: // Trackpad (gaming)
-                config.enableMultiTouchScreen = false;
-                config.touchscreenTrackpad = true;
-                break;
-            case 4: // Touch mouse disabled
-                config.enableMultiTouchScreen = false;
-                config.touchscreenTrackpad = false;
-                break;
-        }
+        OrbitMouseMode.apply(config, OrbitMouseMode.read(prefs));
         config.onscreenController = prefs.getBoolean(ONSCREEN_CONTROLLER_PREF_STRING, DEFAULT_ONSCREEN_CONTROLLER);
         config.hideOSCWhenHasGamepad = prefs.getBoolean(CHECKBOX_HIDE_OSC_WHEN_HAS_GAMEPAD, DEFAULT_HIDE_OSC_WHEN_HAS_GAMEPAD);
         config.onlyL3R3 = prefs.getBoolean(ONLY_L3_R3_PREF_STRING, ONLY_L3_R3_DEFAULT);
@@ -931,7 +909,7 @@ public class PreferenceConfiguration {
 
         config.enableKeyboardVibrate = prefs.getBoolean(CHECKBOX_ENABLE_KEYBOARD_VIBRATE,false);
         //兼容joycon手柄
-        config.enableJoyConFix = prefs.getBoolean("checkbox_joycon_fix",false);
+        config.enableJoyConFix = prefs.getBoolean("checkbox_enable_joyconfix", false);
         //全键盘透明度
         config.oscKeyboardOpacity = prefs.getInt("seekbar_keyboard_axi_opacity",DEFAULT_OPACITY);
 

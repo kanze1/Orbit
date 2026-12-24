@@ -212,6 +212,17 @@ public class KeyBoardDigitalButton extends keyBoardVirtualControllerElement {
         virtualController.getHandler().removeCallbacks(longClickRunnable);
     }
 
+    void cancelPress() {
+        boolean release = isPressed() || isSticky() || switchDown;
+        virtualController.getHandler().removeCallbacks(longClickRunnable);
+        movingButton = null;
+        switchDown = false;
+        setSticky(false);
+        setPressed(false);
+        if (release) onReleaseCallback();
+        invalidate();
+    }
+
     private boolean switchDown;
 
     private boolean enableSwitchDown;
@@ -230,6 +241,10 @@ public class KeyBoardDigitalButton extends keyBoardVirtualControllerElement {
         switch (action) {
             case MotionEvent.ACTION_DOWN: {
                 movingButton = null;
+                if (enableSwitchDown && switchDown) {
+                    cancelPress();
+                    return true;
+                }
                 setPressed(true);
                 onClickCallback();
 
@@ -245,8 +260,10 @@ public class KeyBoardDigitalButton extends keyBoardVirtualControllerElement {
                 return true;
             }
             case MotionEvent.ACTION_CANCEL:
+                cancelPress();
+                return true;
             case MotionEvent.ACTION_UP: {
-                if(enableSwitchDown&&switchDown){
+                if (!isPressed() || (enableSwitchDown && switchDown)) {
                     return true;
                 }
                 setPressed(false);

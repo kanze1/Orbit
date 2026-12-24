@@ -1,7 +1,7 @@
 ﻿[Setup]
 AppId=io.kanzei.orbit
 AppName=Orbit
-AppVersion=0.1.6
+AppVersion=0.1.7
 AppPublisher=Kanzei
 UninstallDisplayIcon={app}\Orbit.exe
 DefaultDirName={autopf}\Orbit

@@ -107,40 +107,16 @@ public partial class MainWindow
         CancelObservation();
         dialog.ShowDialog();
     }
-    internal Window BuildSettings()
+    internal ManagementWindow BuildSettings()
     {
-        var box = new StackPanel { Margin = new Thickness(26) };
-        var dialog = new Window { Title = "Orbit · 管理设置", Owner = this, Width = 490,
-            Content = new ScrollViewer { Content = box, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
-            SizeToContent = SizeToContent.Height, MaxHeight = SystemParameters.WorkArea.Height,
-            ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            ResizeMode = ResizeMode.NoResize, FontSize = 14, FontFamily = FontFamily };
-        var options = shell?.Options ?? WindowOptions.Load();
-        box.Children.Add(new TextBlock { Text = "任务栏与窗口", FontSize = 20, FontWeight = FontWeights.SemiBold });
-        CheckBox Choice(string text, bool selected)
+        var dialog = new ManagementWindow(shell?.Options ?? WindowOptions.Load(), status.State,
+            topology, ConnectedCount) { Owner = this };
+        dialog.Save.Click += (_, _) =>
         {
-            var check = new CheckBox { Content = text, IsChecked = selected, Margin = new Thickness(0,14,0,0) };
-            box.Children.Add(check);
-            return check;
-        }
-        var minimize = Choice("最小化时收起到托盘", options.MinimizeToTray);
-        var close = Choice("点关闭时保留托盘图标", options.CloseToTray);
-        var login = Choice("登录 Windows 后启动托盘，不弹出窗口", WindowOptions.AtLogin);
-        box.Children.Add(new TextBlock { Text = "服务独立运行。要完全退出管理界面，请右键托盘图标。", Foreground = (System.Windows.Media.Brush)FindResource("Soft"), FontSize = 13, Margin = new Thickness(0,10,0,16) });
-        var row = new DockPanel();
-        var apply = new Button { Content = "保存设置", Style = (Style)FindResource("primary"), Padding = new Thickness(18,9,18,9) };
-        DockPanel.SetDock(apply, Dock.Right);
-        row.Children.Add(apply);
-        row.Children.Add(new TextBlock { Text = "首页动效", Margin = new Thickness(0,0,12,0) });
-        var motion = new ComboBox { ItemsSource = new[] { "流畅  ·  60 FPS", "节能  ·  30 FPS", "静止" },
-            SelectedIndex = (int)options.Motion, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(10,6,10,6), VerticalAlignment = VerticalAlignment.Center };
-        row.Children.Add(motion);
-        apply.Click += (_, _) =>
-        {
-            var updated = new WindowOptions(minimize.IsChecked == true, close.IsChecked == true, (MotionMode)motion.SelectedIndex);
+            var updated = dialog.SelectedOptions;
             try
             {
-                updated.Save(login.IsChecked == true);
+                updated.Save(dialog.Login.IsChecked == true);
                 if (shell != null) shell.Options = updated;
                 ApplyMotion(updated.Motion);
                 dialog.Close();
@@ -149,50 +125,34 @@ public partial class MainWindow
             catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException)
             { MessageBox.Show(dialog, ex.Message, "Orbit · 未能保存设置"); }
         };
-        box.Children.Add(row);
-        box.Children.Add(new Separator { Margin = new Thickness(0,22,0,20) });
-        var discovery = new Button { Content = "发现节点与隧道 MTU", Margin = new Thickness(0,0,0,12) };
-        discovery.Click += (_, _) => { dialog.Close(); DiscoverySettings(); };
-        box.Children.Add(discovery);
-        box.Children.Add(new TextBlock { Text = "Apollo 本机管理", FontWeight = FontWeights.SemiBold, FontSize = 20 });
-        box.Children.Add(new TextBlock { Text = "网页登录会替换当前管理会话。调整配置后，请回到 Orbit 重新登录。", Margin = new Thickness(0, 12, 0, 18) });
-        var screens = new Button { Content = "桌面与虚拟屏", Margin = new Thickness(0,0,0,10) };
-        screens.Click += (_, _) => { dialog.Close(); OpenDisplaySettings(); };
-        box.Children.Add(screens);
-        var web = new Button { Content = "打开本机管理页", IsEnabled = ApolloSetup.Installed };
-        web.Click += async (_, _) => { dialog.Close(); await Run(() => { Process.Start(new ProcessStartInfo("https://localhost:47990/") { UseShellExecute = true }); return Task.CompletedTask; }); };
-        box.Children.Add(web);
-        var encoder = new Button { Content = "画质与编码器", IsEnabled = status.State == ApolloState.Ready, Margin = new Thickness(0,10,0,0) };
-        encoder.Click += (_, _) => { dialog.Close(); OpenEncoderOptions(); };
-        box.Children.Add(encoder);
-        var reveal = new Button { Content = "显示本机保存的管理凭据", Margin = new Thickness(0, 10, 0, 0) };
-        var credentials = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed,
-            Margin = new Thickness(0, 12, 0, 0), Padding = new Thickness(8), IsUndoEnabled = false };
-        void Conceal()
+        dialog.Discovery.Click += (_, _) => { dialog.Close(); DiscoverySettings(); };
+        dialog.Screens.Click += (_, _) => { dialog.Close(); OpenDisplaySettings(); };
+        dialog.Web.Click += async (_, _) =>
         {
-            credentials.Clear();
-            credentials.Visibility = Visibility.Collapsed;
-            reveal.Content = "显示本机保存的管理凭据";
-        }
-        dialog.Closed += (_, _) => Conceal();
-        reveal.Click += (_, _) =>
+            dialog.Close();
+            await Run(() =>
+            {
+                Process.Start(new ProcessStartInfo("https://localhost:47990/") { UseShellExecute = true });
+                return Task.CompletedTask;
+            });
+        };
+        dialog.Encoder.Click += (_, _) => { dialog.Close(); OpenEncoderOptions(); };
+        dialog.Reveal.Click += (_, _) =>
         {
-            if (credentials.Visibility == Visibility.Visible) { Conceal(); return; }
+            if (dialog.Credentials.Visibility == Visibility.Visible) { dialog.Conceal(); return; }
             if (MessageBox.Show(dialog, "将明文显示 Apollo 管理账户和密码。请确保无人旁观，并先停止共享屏幕。继续显示？",
                 "Orbit · 管理凭据", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
             try
             {
                 var account = client.ReadCredentials();
-                if (account == null) { reveal.Content = "还没有保存的凭据"; return; }
-                credentials.Text = account.Value.Username + Environment.NewLine + account.Value.Password;
-                credentials.Visibility = Visibility.Visible;
-                reveal.Content = "隐藏管理凭据";
-                credentials.BringIntoView();
+                if (account == null) { dialog.Reveal.Content = "还没有保存的凭据"; return; }
+                dialog.Credentials.Text = account.Value.Username + Environment.NewLine + account.Value.Password;
+                dialog.Credentials.Visibility = Visibility.Visible;
+                dialog.Reveal.Content = "隐藏管理凭据";
+                dialog.Credentials.BringIntoView();
             }
             catch (Exception ex) when (App.Recoverable(ex)) { MessageBox.Show(dialog, ex.Message, "Orbit"); }
         };
-        box.Children.Add(reveal);
-        box.Children.Add(credentials);
         return dialog;
     }
 
@@ -202,9 +162,7 @@ public partial class MainWindow
         await Run(() => { current = DirectNetwork.CurrentOptions; return Task.CompletedTask; });
         if (current == null) return;
         var box = new StackPanel { Margin = new Thickness(26) };
-        var dialog = new Window { Title = "Orbit · 发现节点", Owner = this, Content = box, ShowInTaskbar = false,
-            Width = 492, FontFamily = FontFamily, FontSize = 14, ResizeMode = ResizeMode.NoResize,
-            SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        var dialog = SettingsLayout.Create(this, "发现节点", 492, box);
         box.Children.Add(new TextBlock { Text = "发现节点与隧道 MTU", FontSize = 21, FontWeight = FontWeights.SemiBold });
         box.Children.Add(new TextBlock { Text = "内置   dreamlife.indevs.in   /   us01.225284.xyz\n两端同时使用。节点可见连接元数据，视频只走 P2P。",
             LineHeight = 24, Margin = new Thickness(0,12,0,18) });

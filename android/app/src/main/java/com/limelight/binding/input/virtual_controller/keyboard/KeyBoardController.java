@@ -227,7 +227,15 @@ public class KeyBoardController {
         return handler;
     }
 
+    public void releaseKeys() {
+        for (keyBoardVirtualControllerElement element : elements) {
+            if (element instanceof KeyBoardDigitalButton) ((KeyBoardDigitalButton) element).cancelPress();
+            if (element instanceof KeyBoardTouchPadButton) ((KeyBoardTouchPadButton) element).cancelPress();
+        }
+    }
+
     public void hide(boolean temporary) {
+        releaseKeys();
         for (keyBoardVirtualControllerElement element : elements) {
             element.setVisibility(View.GONE);
         }
@@ -279,6 +287,7 @@ public class KeyBoardController {
     }
 
     public void removeElements() {
+        releaseKeys();
         for (keyBoardVirtualControllerElement element : elements) {
             frame_layout.removeView(element);
         }

@@ -18,7 +18,7 @@ public partial class ApolloOptions : Window
     private ApolloOptions()
     {
         InitializeComponent();
-        MaxHeight = SystemParameters.WorkArea.Height;
+        SettingsLayout.Fit(this);
     }
 
     internal ApolloOptions(PairedDevice device, DeviceAccess current) : this()

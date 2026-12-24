@@ -31,10 +31,7 @@ public class AbsoluteTouchContext implements TouchContext {
 
             // Switch from a left click to a right click after a long press
             confirmedLongPress = true;
-            if (confirmedTap) {
-                conn.sendMouseButtonUp(buttonPrimary);
-            }
-            conn.sendMouseButtonDown(buttonSecondary);
+            button.press(buttonSecondary);
         }
     };
 
@@ -51,12 +48,7 @@ public class AbsoluteTouchContext implements TouchContext {
     private final View targetView;
     private final Handler handler;
 
-    private final Runnable leftButtonUpRunnable = new Runnable() {
-        @Override
-        public void run() {
-            conn.sendMouseButtonUp(buttonPrimary);
-        }
-    };
+    private final TouchMouseButton button;
 
     private static final int SCROLL_SPEED_FACTOR = 3;
 
@@ -75,6 +67,7 @@ public class AbsoluteTouchContext implements TouchContext {
         this.actionIndex = actionIndex;
         this.targetView = view;
         this.handler = new Handler(Looper.getMainLooper());
+        this.button = new TouchMouseButton(conn, handler);
 
         if (swapped) {
             buttonPrimary = MouseButtonPacket.BUTTON_RIGHT;
@@ -106,6 +99,8 @@ public class AbsoluteTouchContext implements TouchContext {
         cancelled = confirmedTap = confirmedLongPress = false;
 
         if (actionIndex == 0) {
+            // Complete a previous quick tap before moving or clicking again.
+            button.release();
             // Start the timers
             startTapDownTimer();
             startLongPressTimer();
@@ -142,22 +137,16 @@ public class AbsoluteTouchContext implements TouchContext {
             cancelTapDownTimer();
 
             // Raise the mouse buttons that we currently have down
-            if (confirmedLongPress) {
-                conn.sendMouseButtonUp(buttonSecondary);
-            }
-            else if (confirmedTap) {
-                conn.sendMouseButtonUp(buttonPrimary);
+            if (confirmedLongPress || confirmedTap) {
+                button.release();
             }
             else {
                 // If we get here, this means that the tap completed within the touch down
                 // deadzone time. We'll need to send the touch down and up events now at the
                 // original touch down position.
-                tapConfirmed();
-
-                // Release the left mouse button in 100ms to allow for apps that use polling
-                // to detect mouse button presses.
-                handler.removeCallbacks(leftButtonUpRunnable);
-                handler.postDelayed(leftButtonUpRunnable, 100);
+                positionForTap();
+                // Polling applications need a short press to register a tap.
+                button.tap(buttonPrimary, 100);
             }
         }
 
@@ -191,14 +180,17 @@ public class AbsoluteTouchContext implements TouchContext {
 
         confirmedTap = true;
         cancelTapDownTimer();
+        positionForTap();
+        button.press(buttonPrimary);
+    }
 
+    private void positionForTap() {
         // Left button down at original position
         if (lastTouchDownTime - lastTouchUpTime > DOUBLE_TAP_TIME_THRESHOLD ||
                 distanceExceeds(lastTouchDownX - lastTouchUpX, lastTouchDownY - lastTouchUpY, DOUBLE_TAP_DISTANCE_THRESHOLD)) {
             // Don't reposition for finger down events within the deadzone. This makes double-clicking easier.
             updatePosition(lastTouchDownX, lastTouchDownY);
         }
-        conn.sendMouseButtonDown(buttonPrimary);
     }
 
     @Override
@@ -238,13 +230,7 @@ public class AbsoluteTouchContext implements TouchContext {
         cancelLongPressTimer();
         cancelTapDownTimer();
 
-        // Raise the mouse buttons
-        if (confirmedLongPress) {
-            conn.sendMouseButtonUp(buttonSecondary);
-        }
-        else if (confirmedTap) {
-            conn.sendMouseButtonUp(buttonPrimary);
-        }
+        button.release();
     }
 
     @Override

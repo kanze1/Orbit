@@ -10,7 +10,6 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
-import android.text.TextUtils;
 import android.view.MotionEvent;
 
 import com.limelight.LimeLog;
@@ -61,68 +60,8 @@ public class KeyBoardTouchPadButton extends keyBoardVirtualControllerElement {
     private final Paint paint = new Paint();
     private final RectF rect = new RectF();
 
-    private int layer;
-    private KeyBoardTouchPadButton movingButton = null;
-
-    boolean inRange(float x, float y) {
-        return (this.getX() < x && this.getX() + this.getWidth() > x) &&
-                (this.getY() < y && this.getY() + this.getHeight() > y);
-    }
-
-    public boolean checkMovement(float x, float y, KeyBoardTouchPadButton movingButton) {
-        // check if the movement happened in the same layer
-        if (movingButton.layer != this.layer) {
-            return false;
-        }
-
-        // save current pressed state
-        boolean wasPressed = isPressed();
-
-        // check if the movement directly happened on the button
-        if ((this.movingButton == null || movingButton == this.movingButton)
-                && this.inRange(x, y)) {
-            // set button pressed state depending on moving button pressed state
-            if (this.isPressed() != movingButton.isPressed()) {
-                this.setPressed(movingButton.isPressed());
-            }
-        }
-        // check if the movement is outside of the range and the movement button
-        // is the saved moving button
-        else if (movingButton == this.movingButton) {
-            this.setPressed(false);
-        }
-
-        // check if a change occurred
-        if (wasPressed != isPressed()) {
-            if (isPressed()) {
-                // is pressed set moving button and emit click event
-                this.movingButton = movingButton;
-                onClickCallback();
-            } else {
-                // no longer pressed reset moving button and emit release event
-                this.movingButton = null;
-                onReleaseCallback();
-            }
-
-            invalidate();
-
-            return true;
-        }
-
-        return false;
-    }
-
-    private void checkMovementForAllButtons(float x, float y) {
-        for (keyBoardVirtualControllerElement element : virtualController.getElements()) {
-            if (element != this && element instanceof KeyBoardTouchPadButton) {
-                ((KeyBoardTouchPadButton) element).checkMovement(x, y, this);
-            }
-        }
-    }
-
     public KeyBoardTouchPadButton(KeyBoardController controller, String elementId, int layer, Context context) {
         super(controller, context, elementId);
-        this.layer = layer;
         preferenceConfiguration=PreferenceConfiguration.readPreferences(context);
     }
 
@@ -212,69 +151,58 @@ public class KeyBoardTouchPadButton extends keyBoardVirtualControllerElement {
         virtualController.getHandler().removeCallbacks(longClickRunnable);
     }
 
-    private long originalTouchTime = 0;
-    private int lastTouchX = 0;
-    private int lastTouchY = 0;
+    private int pointer = MotionEvent.INVALID_POINTER_ID;
+    private float downX, downY, lastX, lastY, fractionX, fractionY;
+    private boolean moved;
+    private final int slop = android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
 
-    private double xFactor, yFactor;
+    void cancelPress() {
+        pointer = MotionEvent.INVALID_POINTER_ID;
+        if (isPressed()) {
+            setPressed(false);
+            onReleaseCallback();
+        }
+    }
+
+    private void press() {
+        setPressed(true);
+        onClickCallback();
+    }
 
     @Override
     public boolean onElementTouchEvent(MotionEvent event) {
-        // get masked (not specific to a pointer) action
         int action = event.getActionMasked();
-        switch (action) {
-            case MotionEvent.ACTION_DOWN: {
-                xFactor = 1280 / (double) getWidth();
-                yFactor = 720 / (double) getHeight();
-                lastTouchX = (int) event.getX();
-                lastTouchY = (int) event.getY();
-                movingButton = null;
-                originalTouchTime = event.getEventTime();
-                invalidate();
-                return true;
-            }
-            case MotionEvent.ACTION_MOVE: {
-                int deltaX = (int) (event.getX() - lastTouchX);
-                int deltaY = (int) (event.getY() - lastTouchY);
-                deltaX = (int) Math.round((double) Math.abs(deltaX) * xFactor);
-                deltaY = (int) Math.round((double) Math.abs(deltaY) * yFactor);
-                // Fix up the signs
-                if (event.getX() < lastTouchX) {
-                    deltaX = -deltaX;
-                }
-                if (event.getY() < lastTouchY) {
-                    deltaY = -deltaY;
-                }
-                if (event.getEventTime() - originalTouchTime > 100 && !isPressed()) {
-                    setPressed(true);
-                    if(TextUtils.equals(elementId,"m_9")||TextUtils.equals(elementId,"m_11")){
-                        onClickCallback();
-                    }
-                }
-//                LimeLog.info("touchPadSensitivity"+preferenceConfiguration.touchPadSensitivity);
-//                LimeLog.info("onElementTouchEvent:" + deltaX + "," + deltaY);
-                onMoveCallback((int) (deltaX*0.01f*preferenceConfiguration.touchPadSensitivity), (int) (deltaY*0.01f*preferenceConfiguration.touchPadYSensitity));
-                if (deltaX != 0) {
-                    lastTouchX = (int) event.getX();
-                }
-                if (deltaY != 0) {
-                    lastTouchY = (int) event.getY();
-                }
-                invalidate();
-                return true;
-            }
-            case MotionEvent.ACTION_CANCEL:
-            case MotionEvent.ACTION_UP: {
-                setPressed(false);
-                if (event.getEventTime() - originalTouchTime <= 200) {
-                    onClickCallback();
-                }
-                onReleaseCallback();
-                invalidate();
-                return true;
-            }
-            default: {
-            }
+        if (action == MotionEvent.ACTION_DOWN) {
+            cancelPress();
+            pointer = event.getPointerId(0);
+            downX = lastX = event.getX();
+            downY = lastY = event.getY();
+            fractionX = fractionY = 0;
+            moved = false;
+            return true;
+        }
+        int index = event.findPointerIndex(pointer);
+        if (action == MotionEvent.ACTION_CANCEL || index < 0 || action == MotionEvent.ACTION_POINTER_DOWN) {
+            cancelPress();
+            return true;
+        }
+        float x = event.getX(index), y = event.getY(index);
+        moved |= Math.hypot(x - downX, y - downY) > slop;
+        if (action == MotionEvent.ACTION_UP) {
+            if (!moved && !isPressed() && event.getEventTime() - event.getDownTime()
+                    < android.view.ViewConfiguration.getLongPressTimeout()) press();
+            cancelPress();
+        } else if (action == MotionEvent.ACTION_MOVE && moved && getWidth() > 0 && getHeight() > 0) {
+            // m_10 is a cursor pad. The two drag pads own a button only after crossing touch slop.
+            if (!isPressed() && ("m_9".equals(elementId) || "m_11".equals(elementId))) press();
+            fractionX += (x - lastX) * (1280f / getWidth()) * preferenceConfiguration.touchPadSensitivity / 100f;
+            fractionY += (y - lastY) * (720f / getHeight()) * preferenceConfiguration.touchPadYSensitity / 100f;
+            int dx = Math.round(fractionX), dy = Math.round(fractionY);
+            fractionX -= dx;
+            fractionY -= dy;
+            lastX = x;
+            lastY = y;
+            if (dx != 0 || dy != 0) onMoveCallback(dx, dy);
         }
         return true;
     }

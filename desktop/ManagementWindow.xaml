@@ -1,0 +1,66 @@
+<Window x:Class="Orbit.ManagementWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="Orbit  ·  管理设置" Width="512" SizeToContent="Height" WindowStartupLocation="CenterOwner"
+ ResizeMode="NoResize" ShowInTaskbar="False" Background="White" Foreground="{StaticResource Ink}"
+ FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="14" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+ <Window.Resources>
+  <Style x:Key="Heading" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+   <Setter Property="FontSize" Value="17"/>
+   <Setter Property="FontWeight" Value="SemiBold"/>
+  </Style>
+  <Style x:Key="Hint" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+   <Setter Property="Foreground" Value="{StaticResource Soft}"/>
+   <Setter Property="FontSize" Value="13"/>
+   <Setter Property="LineHeight" Value="20"/>
+   <Setter Property="Margin" Value="0,6,0,0"/>
+  </Style>
+  <Style TargetType="CheckBox">
+   <Setter Property="Margin" Value="0,9,0,0"/>
+   <Setter Property="VerticalContentAlignment" Value="Center"/>
+  </Style>
+ </Window.Resources>
+ <ScrollViewer Name="Viewport" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+  <StackPanel Margin="24,20">
+   <DockPanel>
+    <Ellipse Width="9" Height="9" Fill="#F3550D" Margin="0,0,10,0"/>
+    <TextBlock Name="Host" DockPanel.Dock="Right" FontSize="13" Foreground="{StaticResource Soft}"/>
+    <TextBlock Text="连接与显示" FontWeight="SemiBold" FontSize="20"/>
+   </DockPanel>
+   <TextBlock Name="Summary" Style="{StaticResource Hint}"/>
+   <UniformGrid Columns="2" Margin="-4,8,-4,-4">
+    <UniformGrid.Resources>
+     <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Padding" Value="6,9"/>
+      <Setter Property="Margin" Value="4"/>
+     </Style>
+    </UniformGrid.Resources>
+    <Button Name="Screens" Content="桌面与虚拟屏"/>
+    <Button Name="Encoder" Content="画质与编码器"/>
+    <Button Name="Discovery" Content="发现节点与 MTU"/>
+    <Button Name="Web" Content="Apollo 管理页  ↗"/>
+   </UniformGrid>
+   <Separator Margin="0,18,0,15" Background="#E7E7EB"/>
+   <TextBlock Text="任务栏与窗口" Style="{StaticResource Heading}"/>
+   <CheckBox Name="Minimize" Content="最小化时收起到托盘"/>
+   <CheckBox Name="KeepTray" Content="关闭窗口后保留托盘图标"/>
+   <CheckBox Name="Login"><TextBlock Text="登录 Windows 后启动托盘，不弹出窗口"/></CheckBox>
+   <TextBlock Style="{StaticResource Hint}" Text="串流服务独立运行。要退出管理界面，请右键托盘图标。"/>
+   <WrapPanel Margin="0,5,0,0">
+    <StackPanel Orientation="Horizontal" Margin="0,8,16,0">
+     <TextBlock Text="首页动效" Margin="0,0,12,0"/>
+     <ComboBox Name="Motion" Padding="10,6" VerticalAlignment="Center">
+      <ComboBoxItem Content="流畅  ·  60 FPS"/><ComboBoxItem Content="节能  ·  30 FPS"/><ComboBoxItem Content="静止"/>
+     </ComboBox>
+    </StackPanel>
+    <Button Name="Save" Content="保存设置" Style="{StaticResource primary}" Padding="18,9" Margin="0,8,0,0"/>
+   </WrapPanel>
+   <Separator Margin="0,18,0,15" Background="#E7E7EB"/>
+   <WrapPanel>
+    <TextBlock Text="管理凭据" Style="{StaticResource Heading}" Margin="0,0,16,0"/>
+    <Button Name="Reveal" Content="显示本机保存的凭据" Padding="12,7"/>
+   </WrapPanel>
+   <TextBlock Style="{StaticResource Hint}" Text="网页登录会替换当前管理会话。修改配置后，请回到 Orbit 重新登录。"/>
+   <TextBox Name="Credentials" IsReadOnly="True" TextWrapping="Wrap" Visibility="Collapsed" IsUndoEnabled="False"
+            Margin="0,12,0,0" Padding="8"/>
+  </StackPanel>
+ </ScrollViewer>
+</Window>

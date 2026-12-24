@@ -2,9 +2,7 @@
 
 **用 Android 平板连接自己的 Windows 桌面。** 在家扫码配对，出门后通过点对点网络直连。电脑和触控屏各自保留一套适合自己的操作方式。
 
-**[Windows 安装包](https://github.com/kanze1/Orbit/releases/download/v0.1.6/Orbit-Windows-Setup.exe) · [Android APK](https://github.com/kanze1/Orbit/releases/download/v0.1.6/Orbit-Android.apk) · [更新说明、校验值与对应源码](https://github.com/kanze1/Orbit/releases/tag/v0.1.6)**
-
-**0.1.6** 默认共享当前屏，按电脑保存直连网络。升级和临时扩展屏的用法见[使用指南](docs/USAGE.md)。
+**0.1.7 测试版** 新增画质推荐、平板分栏设置与串流键鼠条，改进触控手势及 Windows 窗口缩放。详见[使用指南](docs/USAGE.md)。
 
 Windows 安装包未做 Authenticode 签名。首次安装串流引擎或启用异地直连时，电脑需要访问 GitHub 下载并校验对应的官方组件。Android APK 已签名。安装前核对随附的 SHA256SUMS.txt。
 

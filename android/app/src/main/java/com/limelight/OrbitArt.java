@@ -1,20 +1,27 @@
 package com.limelight;
 
 import android.animation.ValueAnimator;
+import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.database.ContentObserver;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.hardware.display.DisplayManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.provider.Settings;
 import android.util.AttributeSet;
 import android.view.Choreographer;
 import android.view.MotionEvent;
 import android.view.View;
+
+import androidx.core.content.ContextCompat;
 
 import java.util.Random;
 
@@ -54,6 +61,18 @@ public final class OrbitArt extends View implements Choreographer.FrameCallback 
     private final SharedPreferences.OnSharedPreferenceChangeListener motionListener = (prefs, key) -> updateAnimation();
     private final ContentObserver animationScale = new ContentObserver(new Handler(Looper.getMainLooper())) {
         @Override public void onChange(boolean selfChange) { updateAnimation(); }
+    };
+    private final BroadcastReceiver powerChanges = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) { updateAnimation(); }
+    };
+    private final DisplayManager.DisplayListener displays = new DisplayManager.DisplayListener() {
+        @Override public void onDisplayAdded(int id) {}
+        @Override public void onDisplayRemoved(int id) {}
+        @Override public void onDisplayChanged(int id) {
+            if (targetFps != 0 && getDisplay().getDisplayId() == id) {
+                nextFrameThreshold = frameThreshold(getDisplay().getRefreshRate(), targetFps);
+            }
+        }
     };
 
     // Home animation is a device preference, independent of the selected streaming profile.
@@ -148,6 +167,9 @@ public final class OrbitArt extends View implements Choreographer.FrameCallback 
         preferences(getContext()).registerOnSharedPreferenceChangeListener(motionListener);
         getContext().getContentResolver().registerContentObserver(
                 Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE), false, animationScale);
+        ContextCompat.registerReceiver(getContext(), powerChanges,
+                new IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED);
+        getContext().getSystemService(DisplayManager.class).registerDisplayListener(displays, getHandler());
     }
 
     @Override public void onVisibilityAggregated(boolean visible) {
@@ -168,15 +190,16 @@ public final class OrbitArt extends View implements Choreographer.FrameCallback 
         updateAnimation();
         preferences(getContext()).unregisterOnSharedPreferenceChangeListener(motionListener);
         getContext().getContentResolver().unregisterContentObserver(animationScale);
+        getContext().unregisterReceiver(powerChanges);
+        getContext().getSystemService(DisplayManager.class).unregisterDisplayListener(displays);
         super.onDetachedFromWindow();
     }
 
-    private int requestedFps() {
-        if (!visible || !hasWindowFocus()) return 0;
-        boolean animations = Build.VERSION.SDK_INT >= 26 ? ValueAnimator.areAnimatorsEnabled()
-                : Settings.Global.getFloat(getContext().getContentResolver(), Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0;
-        if (!animations) return 0;
-        switch (motionMode(getContext())) {
+    public static int requestedFps(Context context, boolean foreground) {
+        if (!foreground || context.getSystemService(PowerManager.class).isPowerSaveMode()) return 0;
+        if (Settings.Global.getFloat(context.getContentResolver(), Settings.Global.ANIMATOR_DURATION_SCALE, 1f) <= 0
+                || (Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled())) return 0;
+        switch (motionMode(context)) {
             case SMOOTH: return 60;
             case ECO: return 30;
             default: return 0;
@@ -190,7 +213,7 @@ public final class OrbitArt extends View implements Choreographer.FrameCallback 
     }
 
     private void updateAnimation() {
-        int fps = requestedFps();
+        int fps = requestedFps(getContext(), visible && hasWindowFocus());
         if (targetFps == fps) return;
         if (targetFps != 0) Choreographer.getInstance().removeFrameCallback(this);
         targetFps = fps;

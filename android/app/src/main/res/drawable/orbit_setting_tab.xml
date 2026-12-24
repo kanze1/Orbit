@@ -1,0 +1,13 @@
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_pressed="true" android:drawable="@color/orbit_paper"/>
+    <item android:state_focused="true" android:drawable="@drawable/orbit_focus"/>
+    <item android:state_checked="true">
+        <layer-list>
+            <item><shape><solid android:color="#FCECE2"/></shape></item>
+            <item android:width="3dp" android:gravity="start|fill_vertical">
+                <shape><solid android:color="@color/orbit_accent"/></shape>
+            </item>
+        </layer-list>
+    </item>
+    <item android:drawable="@android:color/transparent"/>
+</selector>

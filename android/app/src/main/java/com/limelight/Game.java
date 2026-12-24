@@ -46,7 +46,7 @@ import com.limelight.ui.GameGestures;
 import com.limelight.ui.StreamView;
 import com.limelight.utils.Dialog;
 import com.limelight.utils.ExternalDisplayControlActivity;
-import com.limelight.utils.MouseModeOption;
+import com.limelight.preferences.OrbitMouseMode;
 import com.limelight.utils.PanZoomHandler;
 import com.limelight.utils.PerformanceDataTracker;
 import com.limelight.utils.ServerHelper;
@@ -114,7 +114,6 @@ import androidx.preference.PreferenceManager;
 
 import android.os.Looper;
 import java.nio.charset.StandardCharsets;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Queue;
@@ -129,12 +128,10 @@ import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 
 
 public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
@@ -149,9 +146,10 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     private final TouchContext[] touchContextMap = new TouchContext[2];
     private final TouchContext[] trackpadContextMap = new TouchContext[2];
     private PanZoomHandler panZoomHandler;
-    private long threeFingerDownTime = 0;
-    private long fourFingerDownTime = 0;
-    private long fiveFingerDownTime = 0;
+    private enum ScreenGesture { IDLE, NATIVE, MOUSE, SHORTCUT }
+    private ScreenGesture screenGesture = ScreenGesture.IDLE;
+    private int shortcutFingers;
+    private long shortcutDownTime;
 
     private static final int REFERENCE_HORIZ_RES = 1280;
     private static final int REFERENCE_VERT_RES = 720;
@@ -162,9 +160,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     private static final int STYLUS_UP_DEAD_ZONE_DELAY = 150;
     private static final int STYLUS_UP_DEAD_ZONE_RADIUS = 50;
 
-    private static final int THREE_FINGER_TAP_THRESHOLD = 300;
-    private static final int FOUR_FINGER_TAP_THRESHOLD = 300;
-    private static final int FIVE_FINGER_TAP_THRESHOLD = 300;
+    private static final int SHORTCUT_TAP_THRESHOLD = 300;
 
     private ControllerHandler controllerHandler;
     private KeyboardTranslator keyboardTranslator;
@@ -1285,9 +1281,17 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         return true;
     }
 
+    private Runnable pendingInputAction;
+
+    void withInputFocus(Runnable action) {
+        if (hasWindowFocus()) action.run();
+        else pendingInputAction = action;
+    }
+
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
+        if (!hasFocus) cancelPendingTouchInput();
 
         // We can't guarantee the state of modifiers keys which may have
         // lifted while focus was not on us. Clear the modifier state.
@@ -1296,6 +1300,11 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         // With Android native pointer capture, capture is lost when focus is lost,
         // so it must be requested again when focus is regained.
         inputCaptureProvider.onWindowFocusChanged(hasFocus);
+        if (hasFocus && pendingInputAction != null) {
+            Runnable action = pendingInputAction;
+            pendingInputAction = null;
+            if (connected && !isFinishing() && !isDestroyed()) action.run();
+        }
     }
 
     private boolean isRefreshRateEqualMatch(float refreshRate) {
@@ -1643,6 +1652,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
 
     @Override
     protected void onStop() {
+        pendingInputAction = null;
         super.onStop();
 
         SpinnerDialog.closeDialogs(this);
@@ -1757,6 +1767,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             }
         }
         else {
+            cancelPendingTouchInput();
             inputCaptureProvider.disableCapture();
         }
 
@@ -2091,7 +2102,15 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         return true;
     }
 
+    private final Handler shortcutHandler = new Handler(Looper.getMainLooper());
+    private Runnable pendingShortcut;
+
     public void sendKeys(short[] keys) {
+        if (!connected || keys.length == 0) return;
+        if (pendingShortcut != null) {
+            shortcutHandler.removeCallbacks(pendingShortcut);
+            pendingShortcut.run();
+        }
         final byte[] modifier = {(byte) 0};
 
         for (short key : keys) {
@@ -2102,7 +2121,8 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             modifier[0] |= getModifier(key);
         }
 
-        new Handler().postDelayed((() -> {
+        pendingShortcut = () -> {
+            pendingShortcut = null;
             for (int pos = keys.length - 1; pos >= 0; pos--) {
                 short key = keys[pos];
 
@@ -2111,7 +2131,8 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
 
                 conn.sendKeyboardInput(key, KeyboardPacket.KEY_UP, modifier[0], (byte) 0);
             }
-        }), GameMenu.KEY_UP_DELAY);
+        };
+        shortcutHandler.postDelayed(pendingShortcut, GameMenu.KEY_UP_DELAY);
     }
 
     public boolean handleFocusChange(boolean hasFocus) {
@@ -2343,6 +2364,9 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         normalized[0]=normalizedX;
         normalized[1]=normalizedY;
 
+        if (event.getActionMasked() == MotionEvent.ACTION_UP || event.getActionMasked() == MotionEvent.ACTION_POINTER_UP) {
+            sensitivityMap.remove(String.valueOf(event.getPointerId(pointerIndex)));
+        }
         //如果不是全局模式 并且 坐标 不在右边 则返回
         if(!prefConfig.touchSensitivityGlobal&&normalizedX<getResources().getDisplayMetrics().widthPixels/2){
             return normalized;
@@ -2373,10 +2397,6 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             bean.setLastRelativelyX(normalizedX);
             bean.setLastRelativelyY(normalizedY);
             sensitivityMap.put(String.valueOf(event.getPointerId(pointerIndex)),bean);
-        }
-        //抬起的时候，恢复初始化状态
-        if (event.getActionMasked() == MotionEvent.ACTION_UP||event.getActionMasked() == MotionEvent.ACTION_POINTER_UP) {
-            sensitivityMap.remove(String.valueOf(event.getPointerId(pointerIndex)));
         }
         normalized[0]=normalizedX;
         normalized[1]=normalizedY;
@@ -2623,12 +2643,6 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             }
             return true;
         }
-        else if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
-            // Cancel impacts all active pointers
-            return conn.sendTouchEvent(MoonBridge.LI_TOUCH_EVENT_CANCEL_ALL, 0,
-                    0, 0, 0, 0, 0,
-                    MoonBridge.LI_ROT_UNKNOWN) != MoonBridge.LI_ERR_UNSUPPORTED;
-        }
         else {
             // Up, Down, and Hover events are specific to the action index
             return sendTouchEventForPointer(view, event, eventType, event.getActionIndex());
@@ -2674,6 +2688,13 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                                                     event.getToolType(0) == MotionEvent.TOOL_TYPE_ERASER)) ||
                                     eventSource == 12290) // 12290 = Samsung DeX mode desktop mouse
             ) {
+                // Some touchpads report a finger as SOURCE_MOUSE. A host that
+                // accepts pen input must not consume this gesture's cancellation.
+                if ((event.getActionMasked() == MotionEvent.ACTION_CANCEL || isCancelledPointerUp(event))
+                        && (event.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER || synthClickPending || pointerSwiping)) {
+                    cancelTrackpadInput();
+                    return true;
+                }
                 int buttonState = event.getButtonState();
                 int changedButtons = buttonState ^ lastButtonState;
 
@@ -2755,17 +2776,18 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                     if (event.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER) {
                         // Handle trackpad when pointer is not captured by synthesizing a trackpad movement
                         int eventAction = event.getActionMasked();
+                        if (pointerSwiping && (eventAction == MotionEvent.ACTION_UP || eventAction == MotionEvent.ACTION_HOVER_ENTER)) {
+                            pointerSwiping = false;
+                            handleTouchInput(event, trackpadContextMap, false, MotionEvent.ACTION_POINTER_UP, 1, 2);
+                            return true;
+                        }
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && event.getClassification() == MotionEvent.CLASSIFICATION_TWO_FINGER_SWIPE) {
                             if (!pointerSwiping) {
+                                endSyntheticPress();
                                 pointerSwiping = true;
                                 handleTouchInput(event, trackpadContextMap, false, MotionEvent.ACTION_POINTER_DOWN, 1, 2);
                             }
                             return handleTouchInput(event, trackpadContextMap, false, MotionEvent.ACTION_MOVE, 1, 2);
-                        } else if (pointerSwiping && eventAction == MotionEvent.ACTION_UP) {
-                            pointerSwiping = false;
-                            synthClickPending = false;
-                            handleTouchInput(event, trackpadContextMap, false, MotionEvent.ACTION_POINTER_UP, 1, 2);
-                            return true;
                         }
 
                         // Press & Hold / Double-Tap & Hold for Selection or Drag & Drop
@@ -2774,7 +2796,8 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                                 Math.pow(event.getY() - lastTouchDownY, 2)
                         );
 
-                        if (synthClickPending &&
+                        if ((eventAction == MotionEvent.ACTION_MOVE || eventAction == MotionEvent.ACTION_HOVER_MOVE) &&
+                            synthClickPending &&
                             event.getEventTime() - synthTouchDownTime >= prefConfig.trackpadDragDropThreshold) {
                             if (positionDelta > 50) {
                                 pendingDrag = false;
@@ -2801,6 +2824,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                                 return true;
                             case MotionEvent.ACTION_HOVER_EXIT:
                             case MotionEvent.ACTION_DOWN:
+                                endSyntheticPress();
                                 pendingDrag = true;
                                 synthClickPending = true;
                                 lastTouchDownX = event.getX();
@@ -2809,7 +2833,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                                 return true;
                             case MotionEvent.ACTION_HOVER_ENTER:
                             case MotionEvent.ACTION_UP:
-                                if (synthClickPending) {
+                                if (synthClickPending && !isDragging) {
                                     long timeDiff = event.getEventTime() - synthTouchDownTime;
 
                                     if (eventSource == 12290) {
@@ -2829,17 +2853,12 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                                             conn.sendMouseButtonUp(MouseButtonPacket.BUTTON_RIGHT);
                                         }
                                     }
-                                    if (isDragging) {
-                                        isDragging = false;
-                                        conn.sendMouseButtonUp(MouseButtonPacket.BUTTON_LEFT);
-                                    }
-                                    pendingDrag = false;
-                                    synthClickPending = false;
                                 }
+                                endSyntheticPress();
                                 return true;
                             case MotionEvent.ACTION_BUTTON_PRESS:
                             case MotionEvent.ACTION_BUTTON_RELEASE:
-                                synthClickPending = false;
+                                endSyntheticPress();
                             default:
                                 break;
                         }
@@ -2966,30 +2985,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                         return true;
                     }
 
-                    if (prefConfig.enableMultiTouchGestures || !prefConfig.enableMultiTouchScreen) {
-                        int pointerCount = event.getPointerCount();
-                        if (pointerCount > 2) {
-                            int eventAction = event.getActionMasked();
-                            if (
-                                    (
-                                            eventAction == MotionEvent.ACTION_POINTER_DOWN
-                                                    || eventAction == MotionEvent.ACTION_POINTER_UP
-                                                    || eventAction == MotionEvent.ACTION_UP
-                                    )
-                                            && handleMultiTouchGesture(event, eventAction, pointerCount, view)
-                            ) {
-                                return true;
-                            }
-                        }
-                    }
-
-                    if (prefConfig.enableMultiTouchScreen && !prefConfig.touchscreenTrackpad && trySendTouchEvent(view, event)) {
-                        // If this host supports touch events and absolute touch is enabled,
-                        // send it directly as a touch event.
-                        return true;
-                    }
-
-                    return handleTouchInput(event, touchContextMap, true);
+                    return handleScreenTouch(view, event);
                 }
             }
 
@@ -3030,6 +3026,9 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         {
             case MotionEvent.ACTION_POINTER_DOWN:
             case MotionEvent.ACTION_DOWN:
+                // A new primary touch ends any pending right tap or scroll
+                // momentum belonging to the previous gesture's second finger.
+                if (eventAction == MotionEvent.ACTION_DOWN) inputContextMap[1].cancelTouch();
                 for (TouchContext touchContext : inputContextMap) {
                     touchContext.setPointerCount(pointerCount);
                 }
@@ -3037,34 +3036,19 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                 break;
             case MotionEvent.ACTION_POINTER_UP:
             case MotionEvent.ACTION_UP:
-                //是触控板模式 三点呼出软键盘
-                if(prefConfig.touchscreenTrackpad){
-                    if (pointerCount == 1 &&
-                            (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || (event.getFlags() & MotionEvent.FLAG_CANCELED) == 0)) {
-                        // All fingers up
-                        long currentEventTime = event.getEventTime();
-                        if (currentEventTime - threeFingerDownTime < THREE_FINGER_TAP_THRESHOLD) {
-                            // This is a 3 finger tap to bring up the keyboard
-                            toggleKeyboard();
-                            return true;
-                        } else if (currentEventTime - fourFingerDownTime < FOUR_FINGER_TAP_THRESHOLD) {
-                            toggleFullKeyboard();
-                            return true;
-                        } else if (currentEventTime - fiveFingerDownTime < FIVE_FINGER_TAP_THRESHOLD) {
-                            if(prefConfig.enableBackMenu) {
-                                showGameMenu(null);
-                            }
-                            return true;
-                        }
-                    }
-                }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && (event.getFlags() & MotionEvent.FLAG_CANCELED) != 0) {
+                if (isCancelledPointerUp(event)) {
                     context.cancelTouch();
+                    if (actionIndex == 0 && pointerCount == 2) inputContextMap[1].cancelTouch();
                 }
                 else {
                     context.touchUpEvent(eventX, eventY, event.getEventTime());
                 }
 
+                // When finger zero lifts first, close the two-finger tap/scroll
+                // before the remaining pointer is promoted to slot zero.
+                if (actionIndex == 0 && pointerCount == 2 && !isCancelledPointerUp(event)) {
+                    inputContextMap[1].touchUpEvent((int)event.getX(1), (int)event.getY(1), event.getEventTime());
+                }
                 for (TouchContext touchContext : inputContextMap) {
                     touchContext.setPointerCount(pointerCount - 1);
                 }
@@ -3128,10 +3112,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                 }
                 break;
             case MotionEvent.ACTION_CANCEL:
-                for (TouchContext aTouchContext : inputContextMap) {
-                    aTouchContext.cancelTouch();
-                    aTouchContext.setPointerCount(0);
-                }
+                cancelContexts(inputContextMap);
                 break;
             default:
                 return false;
@@ -3140,63 +3121,103 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         return true;
     }
 
-    private boolean handleMultiTouchGesture(MotionEvent event, int eventAction, int pointerCount, View view) {
-
-        if (eventAction == MotionEvent.ACTION_POINTER_DOWN) {
-            if (pointerCount == 3) {
-                threeFingerDownTime = event.getEventTime();
-            } else if (pointerCount == 4) {
-                threeFingerDownTime = 0;
-                fourFingerDownTime = event.getEventTime();
-            } else if (pointerCount == 5) {
-                threeFingerDownTime = 0;
-                fourFingerDownTime = 0;
-                fiveFingerDownTime = event.getEventTime();
-            }
-        }
-
-        switch (eventAction) {
-            case MotionEvent.ACTION_POINTER_UP:
-            case MotionEvent.ACTION_UP:
-                long currentEventTime = event.getEventTime();
-                if (pointerCount >= 5 && fiveFingerDownTime > 0 && currentEventTime - fiveFingerDownTime < FIVE_FINGER_TAP_THRESHOLD) {
-                    if(prefConfig.enableBackMenu) {
-                        showGameMenu(null);
-                    }
-                    fiveFingerDownTime = 0;
-                    break;
-                } else if (pointerCount == 4 && fourFingerDownTime > 0 && currentEventTime - fourFingerDownTime < FOUR_FINGER_TAP_THRESHOLD) {
-                    toggleFullKeyboard();
-                    fourFingerDownTime = 0;
-                    break;
-                } else if (pointerCount == 3 && threeFingerDownTime > 0 && currentEventTime - threeFingerDownTime < THREE_FINGER_TAP_THRESHOLD) {
-                    toggleKeyboard();
-                    threeFingerDownTime = 0;
-                    break;
-                }
-                threeFingerDownTime = 0;
-                fourFingerDownTime = 0;
-                fiveFingerDownTime = 0;
-
-                cancelStaleTouchState(event, view);
-                return false;
-            default:
-                return false;
-        }
-
-        cancelStaleTouchState(event, view);
-        return true;
+    private static boolean isCancelledPointerUp(MotionEvent event) {
+        int action = event.getActionMasked();
+        return (action == MotionEvent.ACTION_POINTER_UP || action == MotionEvent.ACTION_UP)
+                && (event.getFlags() & MotionEvent.FLAG_CANCELED) != 0;
     }
 
-    private void cancelStaleTouchState(MotionEvent event, View view) {
-        MotionEvent cancelEvent = MotionEvent.obtain(event);
-        cancelEvent.setAction(MotionEvent.ACTION_CANCEL);
-        view.dispatchTouchEvent(cancelEvent);
-        cancelEvent.recycle();
-        for (TouchContext aTouchContext : touchContextMap) {
-            aTouchContext.cancelTouch();
-            aTouchContext.setPointerCount(0);
+    private static void cancelContexts(TouchContext[] contexts) {
+        for (TouchContext context : contexts) {
+            if (context == null) continue;
+            context.cancelTouch();
+            context.setPointerCount(0);
         }
+    }
+
+    private void endSyntheticPress() {
+        if (isDragging) conn.sendMouseButtonUp(MouseButtonPacket.BUTTON_LEFT);
+        pendingDrag = isDragging = synthClickPending = false;
+    }
+
+    private void cancelTrackpadInput() {
+        pointerSwiping = false;
+        endSyntheticPress();
+        cancelContexts(trackpadContextMap);
+    }
+
+    private void cancelScreenTouches() {
+        if (screenGesture == ScreenGesture.NATIVE) {
+            conn.sendTouchEvent(MoonBridge.LI_TOUCH_EVENT_CANCEL_ALL, 0,
+                    0, 0, 0, 0, 0, MoonBridge.LI_ROT_UNKNOWN);
+        }
+        screenGesture = ScreenGesture.IDLE;
+        sensitivityMap.clear();
+        cancelContexts(touchContextMap);
+    }
+
+    private void cancelPendingTouchInput() {
+        cancelScreenTouches();
+        cancelTrackpadInput();
+        releaseOrbitKeys();
+    }
+
+    // A gesture keeps its input path until its final UP or CANCEL. In particular,
+    // switching modes must not turn a leftover UP into a click on the new path.
+    private boolean handleScreenTouch(View view, MotionEvent event) {
+        int action = event.getActionMasked();
+        int count = event.getPointerCount();
+        if (action == MotionEvent.ACTION_CANCEL) {
+            cancelScreenTouches();
+            return true;
+        }
+        if (action == MotionEvent.ACTION_DOWN) {
+            if (screenGesture != ScreenGesture.IDLE) cancelScreenTouches();
+            if (prefConfig.enableMultiTouchScreen && !prefConfig.touchscreenTrackpad && trySendTouchEvent(view, event)) {
+                screenGesture = ScreenGesture.NATIVE;
+                return true;
+            }
+            screenGesture = ScreenGesture.MOUSE;
+        }
+        if (screenGesture == ScreenGesture.IDLE) return true;
+
+        if (action == MotionEvent.ACTION_POINTER_DOWN && count >= 3 &&
+                (prefConfig.enableMultiTouchGestures || !prefConfig.enableMultiTouchScreen)) {
+            if (screenGesture != ScreenGesture.SHORTCUT) {
+                cancelScreenTouches();
+                screenGesture = ScreenGesture.SHORTCUT;
+                shortcutFingers = 0;
+            }
+            if (count > shortcutFingers) {
+                shortcutFingers = count;
+                shortcutDownTime = event.getEventTime();
+            }
+        }
+        if (screenGesture == ScreenGesture.SHORTCUT) {
+            // Consume all remaining fingers. A cancelled pointer is never a tap.
+            if (isCancelledPointerUp(event)) {
+                screenGesture = ScreenGesture.IDLE;
+            } else if (action == MotionEvent.ACTION_UP) {
+                screenGesture = ScreenGesture.IDLE;
+                if (event.getEventTime() - shortcutDownTime < SHORTCUT_TAP_THRESHOLD) {
+                    if (shortcutFingers == 3) toggleKeyboard();
+                    else if (shortcutFingers == 4) toggleFullKeyboard();
+                    else if (shortcutFingers == 5 && prefConfig.enableBackMenu) showGameMenu(null);
+                }
+            }
+            return true;
+        }
+
+        if (screenGesture == ScreenGesture.NATIVE) {
+            trySendTouchEvent(view, event);
+        } else {
+            handleTouchInput(event, touchContextMap, true);
+        }
+        if (action == MotionEvent.ACTION_UP) {
+            screenGesture = ScreenGesture.IDLE;
+            sensitivityMap.clear();
+        }
+        return true;
     }
 
     @Override
@@ -3349,6 +3370,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
 
     private void stopConnection() {
         if (connecting || connected) {
+            cancelPendingTouchInput();
             connecting = connected = false;
             updatePipAutoEnter();
 
@@ -3569,6 +3591,8 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                 connected = true;
                 connecting = false;
                 updatePipAutoEnter();
+                if (!inputBarVisible() && ProfilesManager.getInstance().getOverlayingSharedPreferences(Game.this)
+                        .getBoolean(OrbitInputBar.SHOW_ON_CONNECT, false)) toggleInputBar();
 
                 // Hide the mouse cursor now after a short delay.
                 // Doing it before dismissing the spinner seems to be undone
@@ -3895,6 +3919,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         return isPanZoomMode;
     }
     public void toggleZoomMode() {
+        cancelPendingTouchInput();
         this.isPanZoomMode = !this.isPanZoomMode;
         if (this.isPanZoomMode) {
             Toast.makeText(this, getString(R.string.pan_zoom_mode_enabled), Toast.LENGTH_SHORT).show();
@@ -3934,109 +3959,55 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
      * This ensures the correct input mode is applied depending on the environment,
      * improving compatibility with desktop-like multi-display modes.
      */
+    private int activeMouseMode;
+    private OrbitInputBar inputBar;
+
     private void initMouseMode() {
-        String[] mouseModes = getResources().getStringArray(R.array.mouse_mode_names);
-
-        String savedMouseModeIndexStr = ProfilesManager.getInstance()
-                .getOverlayingSharedPreferences(this)
-                .getString("mouse_mode_list", "0");
-
-        int savedMouseModeIndex;
-        try {
-            savedMouseModeIndex = Integer.parseInt(savedMouseModeIndexStr);
-        } catch (NumberFormatException e) {
-            savedMouseModeIndex = 0;
-        }
-
-        String savedMouseModeString = (savedMouseModeIndex >= 0 && savedMouseModeIndex < mouseModes.length)
-                ? mouseModes[savedMouseModeIndex]
-                : null;
-
-        String natural = getString(R.string.mouse_mode_track_pad_natural);
-        String gaming = getString(R.string.mouse_mode_track_pad_gaming);
-        String disabled = getString(R.string.mouse_mode_disabled);
-
-        int naturalIndex = 2; //fallback natural mode for secondary screen
-        for (int i = 0; i < mouseModes.length; i++) {
-            if (mouseModes[i].equals(natural)) {
-                naturalIndex = i;
-                break;
-            }
-        }
-        // We only want to temporary override the mouse mode to work with external, but not store it
-        if (isOnExternalDisplay()) {
-            if (savedMouseModeString != null &&
-                    (savedMouseModeString.equals(natural) ||
-                            savedMouseModeString.equals(gaming) ||
-                            savedMouseModeString.equals(disabled))) {
-                applyMouseMode(savedMouseModeIndex);
-            } else {
-                applyMouseMode(naturalIndex);
-            }
-        } else {
-            applyMouseMode(savedMouseModeIndex);
-        }
+        int selected = OrbitMouseMode.read(ProfilesManager.getInstance().getOverlayingSharedPreferences(this));
+        // An external monitor uses the tablet as a pad without overwriting its saved mode.
+        applyMouseMode(OrbitMouseMode.supported(selected, isOnExternalDisplay()) ? selected : OrbitMouseMode.TRACKPAD);
     }
 
-    /**
-     * Displays a dialog allowing the user to select a mouse input mode.
-     *
-     * Behavior:
-     * - On regular displays, all available mouse modes are shown.
-     * - On secondary displays (e.g. Samsung DeX), only a limited set of modes are allowed:
-     *   "Trackpad Natural", "Trackpad Gaming", and "Disabled".
-     * - An additional option to toggle the local mouse cursor is always included.
-     *
-     * When the user selects a mode:
-     * - If it's the toggle option, the local mouse cursor mode is toggled.
-     * - Otherwise, the selected mode is applied and saved to shared preferences.
-     *
-     * @param context The context to use to decide where to show the dialog.
-     */
-    public void selectMouseMode(Context context){
-        String[] allModes = getResources().getStringArray(R.array.mouse_mode_names);
-
-        Set<String> allowedLabels = new HashSet<>(Arrays.asList(
-                getString(R.string.mouse_mode_track_pad_natural),
-                getString(R.string.mouse_mode_track_pad_gaming),
-                getString(R.string.mouse_mode_disabled)
-        ));
-
-        List<MouseModeOption> options = new ArrayList<>();
-
-        for (int i = 0; i < allModes.length; i++) {
-            String label = allModes[i];
-            boolean isAllowed = !isOnExternalDisplay() || allowedLabels.contains(label);
-            if (isAllowed) {
-                options.add(new MouseModeOption(i, label));
+    public void selectMouseMode(Context context) {
+        if (!allowChangeMouseMode) return;
+        String[] names = getResources().getStringArray(R.array.mouse_mode_names);
+        List<String> labels = new ArrayList<>();
+        List<Integer> modes = new ArrayList<>();
+        for (int id = 0; id < names.length; id++) {
+            if (OrbitMouseMode.supported(id, isOnExternalDisplay())) {
+                modes.add(id);
+                labels.add(names[id]);
             }
         }
-
-        options.add(new MouseModeOption(-1, getString(R.string.toggle_local_mouse_cursor)));
-
-        String[] labels = new String[options.size()];
-        for (int i = 0; i < options.size(); i++) {
-            labels[i] = options.get(i).label;
-        }
-        final MouseModeOption[] optionArray = options.toArray(new MouseModeOption[0]);
-
         new AlertDialog.Builder(context)
-                .setTitle(getString(R.string.game_menu_select_mouse_mode))
-                .setItems(labels, (dialog, which) -> {
+                .setTitle(R.string.game_menu_select_mouse_mode)
+                .setSingleChoiceItems(labels.toArray(new String[0]), modes.indexOf(activeMouseMode), (dialog, which) -> {
+                    int selected = modes.get(which);
+                    applyMouseMode(selected);
+                    OrbitQuality.editActive(this, editor -> editor.putString(OrbitMouseMode.KEY, String.valueOf(selected)));
                     dialog.dismiss();
-                    MouseModeOption selected = optionArray[which];
-                    if (selected.index == -1) {
-                        toggleMouseLocalCursor();
-                    } else {
-                        applyMouseMode(selected.index);
-                        ProfilesManager.getInstance().getOverlayingSharedPreferences(this)
-                                .edit()
-                                .putString("mouse_mode_list", String.valueOf(selected.index))
-                                .apply();
-                    }
                 })
-                .create()
+                .setNeutralButton(R.string.toggle_local_mouse_cursor, (dialog, which) -> toggleMouseLocalCursor())
+                .setNegativeButton(android.R.string.cancel, null)
                 .show();
+    }
+
+    boolean inputBarVisible() { return inputBar != null && inputBar.isShown(); }
+
+    void toggleInputBar() {
+        if (!connected || isOnExternalDisplay()) return;
+        if (inputBar == null) inputBar = new OrbitInputBar(this, (FrameLayout) rootView);
+        inputBar.toggle(activeMouseMode);
+    }
+
+    private void releaseOrbitKeys() {
+        if (inputBar != null) inputBar.release();
+        if (keyBoardLayoutController != null) keyBoardLayoutController.releaseKeys();
+        if (keyBoardController != null) keyBoardController.releaseKeys();
+        if (pendingShortcut != null) {
+            shortcutHandler.removeCallbacks(pendingShortcut);
+            pendingShortcut.run();
+        }
     }
 
     //本地鼠标光标切换
@@ -4054,30 +4025,13 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     }
 
     private void applyMouseMode(int mode) {
-        switch (mode) {
-            case 0: // Multi-touch
-            prefConfig.enableMultiTouchScreen = true;
-            prefConfig.touchscreenTrackpad = false;
-            break;
-            case 1: // Normal mouse
-            case 5: // Normal mouse with swapped buttons
-                prefConfig.enableMultiTouchScreen = false;
-                prefConfig.touchscreenTrackpad = false;
-                break;
-            case 2: // Trackpad (natural)
-            case 3: // Trackpad (gaming)
-                prefConfig.enableMultiTouchScreen = false;
-                prefConfig.touchscreenTrackpad = true;
-                break;
-            case 4: // Touch mouse disabled
-                break;
-            default:
-                break;
-        }
+        cancelPendingTouchInput();
+        activeMouseMode = mode;
+        OrbitMouseMode.apply(prefConfig, mode);
+        if (inputBar != null) inputBar.updateMode(mode);
 
         //Initialize touch contexts
         for (int i = 0; i < touchContextMap.length; i++) {
-            if (touchContextMap[i] != null) touchContextMap[i].cancelTouch();
             if (mode == 4) {
                 // Touch mouse disabled
                 touchContextMap[i] = null;

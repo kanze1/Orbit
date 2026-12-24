@@ -78,9 +78,28 @@ public class KeyBoardLayoutController {
         SPECIAL_KEY_CODES.add(KeyEvent.KEYCODE_MOVE_END);
     }
 
-    private static final HashMap<Integer, Runnable> longClickRunnables = new HashMap<>();
+    private final HashMap<Integer, Runnable> longClickRunnables = new HashMap<>();
 
     private final BitSet modifierKeyStates = new BitSet();
+    private final HashMap<Integer, View> heldKeys = new HashMap<>();
+
+    private void releaseKey(int code) {
+        View key = heldKeys.remove(code);
+        if (key == null) return;
+        modifierKeyStates.clear(code);
+        Runnable lock = longClickRunnables.get(code);
+        if (lock != null) handler.removeCallbacks(lock);
+        key.setBackgroundResource(R.drawable.bg_ax_keyboard_button);
+        KeyEvent up = new KeyEvent(KeyEvent.ACTION_UP, code);
+        up.setSource(0);
+        sendKeyEvent(up);
+    }
+
+    public void releaseKeys() {
+        handler.removeCallbacks(hidePopupRunnable);
+        keyPopup.dismiss();
+        for (int code : heldKeys.keySet().toArray(new Integer[0])) releaseKey(code);
+    }
 
     public boolean isModifierKeyPressed(int keyCode) {
         return modifierKeyStates.get(keyCode);
@@ -115,10 +134,10 @@ public class KeyBoardLayoutController {
     private void initKeyboard() {
         @SuppressLint("ClickableViewAccessibility")
         View.OnTouchListener touchListener = (View v, MotionEvent event) -> {
-            int eventAction = event.getAction();
+            int eventAction = event.getActionMasked();
             String tag = (String) v.getTag();
             if (TextUtils.equals("hide", tag)) {
-                if (eventAction == MotionEvent.ACTION_UP || eventAction == MotionEvent.ACTION_CANCEL) {
+                if (eventAction == MotionEvent.ACTION_UP) {
                     hide();
                 }
                 return true;
@@ -128,12 +147,14 @@ public class KeyBoardLayoutController {
             int keyAction;
             boolean _isModifierKey = isModifierKey(keyCode);
             boolean _isSpecialKey = isSpecialKey(keyCode);
-            switch (event.getAction()) {
+            switch (eventAction) {
                 case MotionEvent.ACTION_DOWN:
                     if (_isModifierKey && isModifierKeyPressed(keyCode)) {
-                        modifierKeyStates.clear(keyCode);
+                        releaseKey(keyCode);
                         return true;
                     }
+                    if (heldKeys.containsKey(keyCode)) return true;
+                    heldKeys.put(keyCode, v);
 
                     // Key popup
                     if (!TextUtils.equals("hide", tag) && !_isSpecialKey) {
@@ -179,9 +200,12 @@ public class KeyBoardLayoutController {
                     keyAction = KeyEvent.ACTION_DOWN;
                     break;
 
-                case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
-                    if (_isModifierKey && isModifierKeyPressed(keyCode)) {
+                    releaseKey(keyCode);
+                    keyPopup.dismiss();
+                    return true;
+                case MotionEvent.ACTION_UP:
+                    if (heldKeys.get(keyCode) != v || (_isModifierKey && isModifierKeyPressed(keyCode))) {
                         return true;
                     }
 
@@ -190,6 +214,7 @@ public class KeyBoardLayoutController {
                     // Schedule a new hide operation
                     handler.postDelayed(hidePopupRunnable, POPUP_DURATION_MS);
 
+                    heldKeys.remove(keyCode);
                     keyAction = KeyEvent.ACTION_UP;
                     break;
                 default:
@@ -272,6 +297,7 @@ public class KeyBoardLayoutController {
     }
 
     public void hide(boolean temporary) {
+        releaseKeys();
         if (prefConfig.enableKeyboardVibrate) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 keyboardView.performHapticFeedback(HapticFeedbackConstants.REJECT);
@@ -303,6 +329,7 @@ public class KeyBoardLayoutController {
     }
 
     public void refreshLayout() {
+        releaseKeys();
         frame_layout.removeView(keyboardView);
 
         int height = 0;

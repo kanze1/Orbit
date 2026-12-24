@@ -4,14 +4,8 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.os.Handler;
-import android.os.Looper;
 import android.text.TextUtils;
 import android.view.ContextThemeWrapper;
-import android.view.View;
-import android.view.ViewTreeObserver;
-import android.view.Window;
-import android.widget.ArrayAdapter;
 import android.widget.Toast;
 
 import com.limelight.binding.input.GameInputDevice;
@@ -33,7 +27,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class GameMenu implements Game.GameMenuCallbacks {
 
     public static final long KEY_UP_DELAY = 25;
-    private static final long TEST_GAME_FOCUS_DELAY = 10;
 
     public static final String PREF_NAME = "specialPrefs"; // SharedPreferences的名称
 
@@ -79,76 +72,28 @@ public class GameMenu implements Game.GameMenuCallbacks {
         game.sendKeys(keys);
     }
 
-    private void runWithGameFocus(Runnable runnable) {
-        // Ensure that the Game activity is still active (not finished)
-        if (game.isFinishing()) {
-            return;
-        }
-        // Check if the game window has focus again, if not try again after delay
-        if (!game.hasWindowFocus() && dialogScreenContext instanceof Game) {
-            new Handler().postDelayed(() -> runWithGameFocus(runnable), TEST_GAME_FOCUS_DELAY);
-            return;
-        }
-        // Game Activity has focus, run runnable
-        runnable.run();
-    }
-
     private void run(MenuOption option) {
-        if (option.runnable == null) {
-            return;
-        }
-
-        if (option.withGameFocus) {
-            runWithGameFocus(option.runnable);
+        if (option.runnable == null || game.isFinishing() || game.isDestroyed()) return;
+        if (option.withGameFocus && dialogScreenContext == game) {
+            game.withInputFocus(option.runnable);
         } else {
             option.runnable.run();
         }
     }
 
     private void showMenuDialog(String title, MenuOption[] options) {
-        int themeResId = game.getApplicationInfo().theme;
-        Context themedContext = new ContextThemeWrapper(dialogScreenContext, themeResId);
-        AlertDialog.Builder builder = new AlertDialog.Builder(themedContext);
-        builder.setTitle(title);
-
-        final ArrayAdapter<String> actions = new ArrayAdapter<>(themedContext, android.R.layout.simple_list_item_1);
-
-        builder.setAdapter(actions, (dialog, which) -> {
-            String label = actions.getItem(which);
-            for (MenuOption option : options) {
-                if (label != null && label.equals(option.label)) {
-                    run(option);
-                    break;
-                }
-            }
-        });
-
-        builder.setOnCancelListener(dialog -> hideMenu());
-
-        if (currentDialog != null) {
-            currentDialog.dismiss();
-        }
-        currentDialog = builder.show();
-
-        Window window = currentDialog.getWindow();
-
-        if (window != null) {
-            View decorView = window.getDecorView();
-            decorView.getViewTreeObserver().addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() {
-                @Override
-                public void onGlobalLayout() {
-
-                    decorView.getViewTreeObserver().removeOnGlobalLayoutListener(this);
-
-                    new Handler(Looper.getMainLooper()).post(() -> {
-                        for (MenuOption option : options) {
-                            actions.add(option.label);
-                        }
-                        actions.notifyDataSetChanged();
-                    });
-                }
-            });
-        }
+        Context themed = new ContextThemeWrapper(dialogScreenContext, game.getApplicationInfo().theme);
+        String[] labels = new String[options.length];
+        for (int i = 0; i < options.length; i++) labels[i] = options[i].label;
+        hideMenu();
+        currentDialog = new AlertDialog.Builder(themed)
+                .setTitle(title)
+                .setItems(labels, (dialog, which) -> {
+                    dialog.dismiss();
+                    run(options[which]);
+                })
+                .setOnCancelListener(dialog -> hideMenu())
+                .show();
     }
 
     private void showSpecialKeysMenu() {
@@ -244,17 +189,12 @@ public class GameMenu implements Game.GameMenuCallbacks {
     private void showAdvancedMenu(GameInputDevice device) {
         List<MenuOption> options = new ArrayList<>();
 
-        if (game.allowChangeMouseMode) {
-            options.add(new MenuOption(getString(R.string.game_menu_select_mouse_mode), true, () -> game.selectMouseMode(dialogScreenContext)));
-        }
-        
         options.add(new MenuOption(getString(R.string.game_menu_toggle_hud), true, game::toggleHUD));
         options.add(new MenuOption(getString(R.string.game_menu_toggle_floating_button), true, game::toggleFloatingButtonVisibility));
         options.add(new MenuOption(getString(R.string.game_menu_toggle_keyboard_model), true, game::toggleKeyboardController));
         if (!game.isOnExternalDisplay()) {
             options.add(new MenuOption(getString(R.string.game_menu_toggle_virtual_model), true, game::toggleVirtualController));
         }
-        options.add(new MenuOption(getString(R.string.game_menu_toggle_virtual_keyboard_model), true, game::toggleFullKeyboard));
         options.add(new MenuOption(getString(R.string.game_menu_task_manager), true, () -> sendKeys(new short[]{KeyboardTranslator.VK_LCONTROL, KeyboardTranslator.VK_LSHIFT, KeyboardTranslator.VK_ESCAPE})));
 
         // **FIXED:** This is a UI navigation action, so it should not use withGameFocus.
@@ -288,10 +228,13 @@ public class GameMenu implements Game.GameMenuCallbacks {
     public void showMenu(GameInputDevice device) {
         List<MenuOption> options = new ArrayList<>();
 
-        options.add(new MenuOption(getString(R.string.game_menu_disconnect), game::disconnect));
-
-        options.add(new MenuOption(getString(R.string.game_menu_quit_session), game::quit));
-
+        if (dialogScreenContext == game && !game.isOnExternalDisplay()) {
+            options.add(new MenuOption(game.inputBarVisible() ? "收起键鼠条" : "显示键鼠条", true, game::toggleInputBar));
+        }
+        if (game.allowChangeMouseMode) {
+            options.add(new MenuOption(getString(R.string.game_menu_select_mouse_mode), true, () -> game.selectMouseMode(dialogScreenContext)));
+        }
+        options.add(new MenuOption(getString(R.string.game_menu_toggle_virtual_keyboard_model), true, game::toggleFullKeyboard));
         options.add(new MenuOption(getString(R.string.game_menu_upload_clipboard), true,
                 () -> game.sendClipboard(true)));
 
@@ -327,6 +270,10 @@ public class GameMenu implements Game.GameMenuCallbacks {
 
         options.add(new MenuOption(getString(R.string.game_menu_advanced), true,
                 () -> showAdvancedMenu(device)));
+
+        options.add(new MenuOption(getString(R.string.game_menu_disconnect), game::disconnect));
+
+        options.add(new MenuOption(getString(R.string.game_menu_quit_session), game::quit));
 
         options.add(new MenuOption(getString(R.string.game_menu_cancel), null));
 

@@ -3,6 +3,7 @@ package com.limelight.preferences;
 import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.view.View;
 import android.widget.EditText;
 import android.widget.RadioButton;
 import android.widget.Spinner;
@@ -94,7 +95,8 @@ public class OrbitQuickSettingsTest {
         TextView hint = dialog.findViewById(R.id.quick_display_hint);
         assertTrue(hint.getText().toString().contains("电脑上也能看到"));
         dialog.findViewById(R.id.quick_virtual).performClick();
-        assertTrue(hint.getText().toString().contains("Orbit Virtual Desktop"));
+        assertTrue(hint.getText().toString().contains("管理设置 → 桌面与虚拟屏"));
+        assertTrue(hint.getText().toString().contains("添加临时虚拟桌面"));
         dialog.findViewById(R.id.quick_auto).performClick();
         dialog.findViewById(R.id.quick_direct).performClick();
         assertFalse(readPreferences(activity).useVirtualDisplay);
@@ -151,6 +153,7 @@ public class OrbitQuickSettingsTest {
             AlertDialog dialog = OrbitQuickSettings.show(activity, null, () -> {});
             dialog.findViewById(R.id.quick_virtual).performClick();
             dialog.findViewById(R.id.quick_economy).performClick();
+            ((Spinner) dialog.findViewById(R.id.quick_touch)).setSelection(OrbitMouseMode.GAMING);
             ((Spinner) dialog.findViewById(R.id.quick_motion)).setSelection(OrbitArt.STATIC);
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
             assertFalse(dialog.isShowing());
@@ -162,12 +165,92 @@ public class OrbitQuickSettingsTest {
             assertEquals(30f, result.fps, 0f);
             assertEquals(FRAME_PACING_BALANCED, result.framePacing);
             assertEquals(OrbitArt.STATIC, OrbitArt.motionMode(activity));
+            assertTrue(result.touchscreenTrackpad);
+            assertEquals("3", profile.getOptions().get(OrbitMouseMode.KEY));
+            assertEquals(OrbitMouseMode.TOUCH, OrbitMouseMode.read(base));
             assertEquals(true, profile.getOptions().get("user-option"));
             assertEquals(27000, base.getInt(BITRATE_PREF_STRING, 0));
             assertEquals("60", base.getString(FPS_PREF_STRING, ""));
         } finally {
             manager.delete(profile.getUuid());
         }
+    }
+
+    @Test public void recommendationAndControlsRemainDraftsUntilApply() {
+        PcView activity = Robolectric.buildActivity(PcView.class).create().get();
+        SharedPreferences base = PreferenceManager.getDefaultSharedPreferences(activity);
+        base.edit().putInt(BITRATE_PREF_STRING, 27000).putBoolean(OrbitQuality.AUTO, false)
+                .putBoolean("checkbox_enable_joyconfix", true).apply();
+        assertTrue(readPreferences(activity).enableJoyConFix);
+        AlertDialog dialog = OrbitQuickSettings.show(activity, null, () -> {});
+        assertTrue(((TextView) dialog.findViewById(R.id.quick_reason)).getText().toString().contains("未测速"));
+        dialog.findViewById(R.id.quick_recommend).performClick();
+        assertNotEquals("27", ((EditText) dialog.findViewById(R.id.quick_bitrate)).getText().toString());
+        dialog.findViewById(R.id.quick_gestures).performClick();
+        dialog.findViewById(R.id.quick_bar).performClick();
+        dialog.findViewById(R.id.quick_back).performClick();
+        assertFalse(dialog.findViewById(R.id.quick_floating).isEnabled());
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
+        assertFalse(base.getBoolean(com.limelight.OrbitInputBar.SHOW_ON_CONNECT, false));
+        PreferenceConfiguration unchanged = readPreferences(activity);
+        assertEquals(27000, unchanged.bitrate);
+        assertTrue(unchanged.enableBackMenu);
+        assertFalse(unchanged.enableMultiTouchGestures);
+
+        dialog = OrbitQuickSettings.show(activity, null, () -> {});
+        dialog.findViewById(R.id.quick_gestures).performClick();
+        dialog.findViewById(R.id.quick_bar).performClick();
+        dialog.findViewById(R.id.quick_floating).performClick();
+        dialog.findViewById(R.id.quick_recommend).performClick();
+        int chosen = OrbitQuickSettings.kbps(((EditText) dialog.findViewById(R.id.quick_bitrate))
+                .getText().toString(), false);
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        PreferenceConfiguration applied = readPreferences(activity);
+        assertEquals(chosen, applied.bitrate);
+        assertTrue(base.getBoolean(com.limelight.OrbitInputBar.SHOW_ON_CONNECT, false));
+        assertTrue(applied.enableFloatingButton);
+        assertTrue(applied.enableMultiTouchGestures);
+    }
+
+    @Test public void applyPersistsEditedDraftsEvenWhenAnotherRouteIsSelected() {
+        PcView activity = Robolectric.buildActivity(PcView.class).create().get();
+        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(activity);
+        AlertDialog dialog = OrbitQuickSettings.show(activity, null, () -> {});
+        EditText field = dialog.findViewById(R.id.quick_bitrate);
+        field.setText("31");
+        dialog.findViewById(R.id.quick_auto).performClick();
+        field.setText("45");
+        dialog.findViewById(R.id.quick_auto).performClick();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        assertEquals(31000, prefs.getInt(BITRATE_PREF_STRING, -1));
+        assertEquals(45000, prefs.getInt(OrbitQuality.Route.LAN.prefix + BITRATE_PREF_STRING, -1));
+        assertFalse(prefs.getBoolean(OrbitQuality.AUTO, false));
+    }
+
+    @Test @Config(qualifiers = "w960dp-h720dp")
+    public void wideNavigationAndNarrowScrollShareDraftsAndValidation() {
+        PcView activity = Robolectric.buildActivity(PcView.class).create().get();
+        AlertDialog dialog = OrbitQuickSettings.show(activity, null, () -> {});
+        float density = activity.getResources().getDisplayMetrics().density;
+        View body = dialog.findViewById(R.id.quick_body);
+        body.layout(0, 0, Math.round(800 * density), Math.round(440 * density));
+        assertEquals(View.VISIBLE, dialog.findViewById(R.id.quick_sections).getVisibility());
+        dialog.findViewById(R.id.quick_nav_quality).performClick();
+        EditText field = dialog.findViewById(R.id.quick_bitrate);
+        field.setText("");
+        dialog.findViewById(R.id.quick_nav_input).performClick();
+        assertEquals(View.GONE, dialog.findViewById(R.id.quick_quality_page).getVisibility());
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        assertTrue(dialog.isShowing());
+        assertEquals(View.VISIBLE, dialog.findViewById(R.id.quick_quality_page).getVisibility());
+        assertNotNull(field.getError());
+        field.setText("14");
+        body.layout(0, 0, Math.round(360 * density), Math.round(440 * density));
+        assertEquals(View.GONE, dialog.findViewById(R.id.quick_sections).getVisibility());
+        assertEquals(View.VISIBLE, dialog.findViewById(R.id.quick_input_page).getVisibility());
+        assertEquals(View.VISIBLE, dialog.findViewById(R.id.quick_display_page).getVisibility());
+        assertEquals("14", field.getText().toString());
+        dialog.dismiss();
     }
 
     @Test public void manualMeteredAndRouteSelectionsUseOneLaunchBudget() {

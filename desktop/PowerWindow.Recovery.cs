@@ -21,13 +21,7 @@ public partial class PowerWindow
     internal Window RecoveryPanel()
     {
         var content = new StackPanel { Margin = new Thickness(28, 24, 28, 26) };
-        var panel = new Window
-        {
-            Title = "Orbit  ·  平板重启电脑", Width = 510, FontFamily = FontFamily, FontSize = 14,
-            Content = content, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false
-        };
-        if (IsVisible) panel.Owner = this;
+        var panel = SettingsLayout.Create(this, "平板重启电脑", 510, content);
         void Note(string text, bool header = false) => content.Children.Add(new TextBlock
         {
             Text = text, TextWrapping = TextWrapping.Wrap, FontSize = header ? 21 : 14,
@@ -71,7 +65,7 @@ public partial class PowerWindow
         content.Children.Add(force);
         Note("只允许一台平板。开启后，Orbit Recovery 随系统启动，通过 TCP 47995 验证配对证书。移除配对或撤销桌面控制权限会阻止请求。");
         Note("平板长按电脑 → 电源与恢复。先检查连接，再选择重启。强制重启会丢失未保存的内容。");
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        var actions = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right };
         content.Children.Add(actions);
         var disable = new Button { Content = "关闭并撤销", IsEnabled = current.Status != null };
         var cancel = new Button { Content = "取消", IsCancel = true, Margin = new Thickness(8, 0, 8, 0) };

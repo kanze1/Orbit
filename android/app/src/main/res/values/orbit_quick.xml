@@ -1,4 +1,57 @@
 <resources>
+    <color name="orbit_setting_paper">#FFFEFB</color>
+    <color name="orbit_setting_ink">#B13B0B</color>
+    <style name="OrbitSection">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:paddingTop">16dp</item>
+        <item name="android:paddingBottom">12dp</item>
+    </style>
+    <style name="OrbitSectionTitle">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">18sp</item>
+        <item name="android:textColor">@color/orbit_title</item>
+        <item name="android:accessibilityHeading">true</item>
+    </style>
+    <style name="OrbitSettingHint">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">@color/orbit_muted</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:lineSpacingExtra">3dp</item>
+        <item name="android:layout_marginTop">4dp</item>
+    </style>
+    <style name="OrbitSettingDivider">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">1dp</item>
+        <item name="android:layout_marginTop">16dp</item>
+        <item name="android:layout_marginBottom">8dp</item>
+        <item name="android:background">#E9E6E0</item>
+    </style>
+    <style name="OrbitSettingSwitch">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:textColor">@color/orbit_title</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:gravity">center_vertical</item>
+    </style>
+    <style name="OrbitSettingTab" parent="Widget.AppCompat.CompoundButton.RadioButton">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">54dp</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">8dp</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:button">@null</item>
+        <item name="buttonCompat">@null</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:background">@drawable/orbit_setting_tab</item>
+        <item name="android:textColor">@color/orbit_title</item>
+    </style>
     <style name="OrbitQuickLabel">
         <item name="android:layout_width">92dp</item>
         <item name="android:layout_height">wrap_content</item>
@@ -14,11 +67,12 @@
         <item name="android:paddingRight">0dp</item>
         <item name="android:textSize">15sp</item>
         <item name="android:textColor">@color/orbit_title</item>
-        <item name="cornerRadius">10dp</item>
-        <item name="backgroundTint">#F3F3F6</item>
+        <item name="cornerRadius">6dp</item>
+        <item name="backgroundTint">#F3F1EB</item>
     </style>
-    <string name="orbit_target">%1$s　·　下次串流生效</string>
-    <string name="orbit_codec_hint">编码偏好为%1$s，可在完整设置中更改。</string>
+    <string name="orbit_target">%1$s · 应用后在下次串流生效</string>
+    <string name="orbit_codec_hint">编码偏好为%1$s，可在高级设置中更改。</string>
+    <string name="orbit_recommend_summary">%1$s · %2$s FPS · %3$s Mbps\n计费网络 %4$s Mbps · %5$s</string>
     <string-array name="orbit_pacing_names">
         <item>四倍帧率（实验）</item>
         <item>双倍帧率（实验）</item>

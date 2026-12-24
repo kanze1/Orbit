@@ -1,89 +1,144 @@
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent" android:layout_height="wrap_content">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:orientation="vertical" android:paddingStart="24dp" android:paddingEnd="24dp"
-        android:paddingTop="24dp" android:paddingBottom="8dp">
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="画质调节"
-            android:textSize="23sp" android:textColor="@color/orbit_title" android:fontFamily="sans-serif-medium"/>
-        <TextView android:id="@+id/quick_target" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="5dp" android:textSize="13sp" android:textColor="@color/orbit_muted"/>
-        <RadioGroup android:id="@+id/quick_display" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:orientation="horizontal">
-            <RadioButton android:id="@+id/quick_shared" android:layout_width="0dp" android:layout_weight="1"
-                android:layout_height="wrap_content" android:minHeight="48dp"
-                android:text="共享当前屏" android:textColor="@color/orbit_title"/>
-            <RadioButton android:id="@+id/quick_virtual" android:layout_width="0dp" android:layout_weight="1"
-                android:layout_height="wrap_content" android:minHeight="48dp"
-                android:text="虚拟扩展屏" android:textColor="@color/orbit_title"/>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="vertical" android:background="@color/orbit_setting_paper">
+    <TextView style="@style/OrbitSectionTitle" android:paddingStart="20dp" android:paddingEnd="20dp"
+        android:paddingTop="18dp" android:textSize="22sp" android:text="@string/orbit_settings"/>
+    <TextView android:id="@+id/quick_target" style="@style/OrbitSettingHint" android:maxLines="2"
+        android:ellipsize="end" android:paddingStart="20dp" android:paddingEnd="20dp"/>
+    <View style="@style/OrbitSettingDivider" android:layout_marginBottom="0dp"/>
+    <LinearLayout android:id="@+id/quick_body" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:orientation="horizontal">
+        <RadioGroup android:id="@+id/quick_sections" android:layout_width="162dp"
+            android:layout_height="match_parent" android:orientation="vertical"
+            android:background="#F6F5F0" android:paddingTop="10dp" android:visibility="gone">
+            <RadioButton android:id="@+id/quick_nav_display" style="@style/OrbitSettingTab" android:text="桌面与首页"/>
+            <RadioButton android:id="@+id/quick_nav_quality" style="@style/OrbitSettingTab" android:text="画质与网络"/>
+            <RadioButton android:id="@+id/quick_nav_input" style="@style/OrbitSettingTab" android:text="触控与键盘"/>
         </RadioGroup>
-        <TextView android:id="@+id/quick_display_hint" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:accessibilityLiveRegion="polite" android:textSize="13sp" android:textColor="@color/orbit_muted"/>
-        <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginTop="12dp"
-            android:layout_marginBottom="4dp" android:background="#E4E4E7"/>
-        <com.google.android.material.switchmaterial.SwitchMaterial
-            android:id="@+id/quick_auto" android:layout_width="match_parent" android:layout_height="48dp"
-            android:gravity="center_vertical" android:text="按连接方式自动切换"
-            android:textColor="@color/orbit_title" android:textSize="15sp"/>
-        <RadioGroup android:id="@+id/quick_routes" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:orientation="horizontal" android:visibility="gone">
-            <RadioButton android:id="@+id/quick_lan" android:layout_width="0dp" android:layout_weight="1"
-                android:layout_height="48dp" android:text="局域网方案" android:textColor="@color/orbit_title"/>
-            <RadioButton android:id="@+id/quick_direct" android:layout_width="0dp" android:layout_weight="1"
-                android:layout_height="48dp" android:text="异地直连方案" android:textColor="@color/orbit_title"/>
-        </RadioGroup>
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="10dp" android:layout_marginBottom="10dp">
-            <com.google.android.material.button.MaterialButton android:id="@+id/quick_latency" style="@style/OrbitPreset"
-                android:text="低延迟"/>
-            <com.google.android.material.button.MaterialButton android:id="@+id/quick_quality" style="@style/OrbitPreset"
-                android:text="高画质" android:layout_marginStart="8dp" android:layout_marginEnd="8dp"/>
-            <com.google.android.material.button.MaterialButton android:id="@+id/quick_economy" style="@style/OrbitPreset"
-                android:text="省流量"/>
-        </LinearLayout>
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:gravity="center_vertical">
-            <TextView style="@style/OrbitQuickLabel" android:text="分辨率" android:labelFor="@+id/quick_resolution"/>
-            <Spinner android:id="@id/quick_resolution" android:layout_width="match_parent" android:layout_height="48dp"/>
-        </LinearLayout>
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:gravity="center_vertical">
-            <TextView style="@style/OrbitQuickLabel" android:text="帧率" android:labelFor="@+id/quick_fps"/>
-            <Spinner android:id="@id/quick_fps" android:layout_width="match_parent" android:layout_height="48dp"/>
-        </LinearLayout>
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:gravity="center_vertical">
-            <TextView style="@style/OrbitQuickLabel" android:text="帧调度" android:labelFor="@+id/quick_pacing"/>
-            <Spinner android:id="@id/quick_pacing" android:layout_width="match_parent" android:layout_height="48dp"/>
-        </LinearLayout>
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp">
-            <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
-                android:orientation="vertical">
-                <TextView style="@style/OrbitQuickLabel" android:layout_width="match_parent"
-                    android:text="常规码率 · Mbps" android:labelFor="@+id/quick_bitrate"/>
-                <EditText android:id="@id/quick_bitrate" android:layout_width="match_parent"
-                    android:layout_height="48dp" android:selectAllOnFocus="true" android:inputType="numberDecimal"
-                    android:textSize="17sp" android:textColor="@color/orbit_title" android:digits="0123456789.,"/>
+        <ScrollView android:id="@+id/quick_scroll" android:layout_width="0dp" android:layout_weight="1"
+            android:layout_height="wrap_content" android:fillViewport="true">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" android:paddingStart="20dp" android:paddingEnd="20dp">
+                <LinearLayout android:id="@+id/quick_display_page" style="@style/OrbitSection">
+                    <TextView style="@style/OrbitSectionTitle" android:text="桌面显示"/>
+                    <RadioGroup android:id="@+id/quick_display" android:layout_width="match_parent"
+                        android:layout_height="wrap_content" android:orientation="horizontal">
+                        <RadioButton android:id="@+id/quick_shared" android:layout_width="0dp" android:layout_weight="1"
+                            android:layout_height="wrap_content" android:minHeight="48dp"
+                            android:text="共享当前屏" android:textColor="@color/orbit_title"/>
+                        <RadioButton android:id="@+id/quick_virtual" android:layout_width="0dp" android:layout_weight="1"
+                            android:layout_height="wrap_content" android:minHeight="48dp"
+                            android:text="虚拟扩展屏" android:textColor="@color/orbit_title"/>
+                    </RadioGroup>
+                    <TextView android:id="@+id/quick_display_hint" android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:accessibilityLiveRegion="polite" android:textSize="13sp" android:textColor="@color/orbit_muted"/>
+                    <TextView style="@style/OrbitSettingHint" android:text="显示模式在手动、局域网和异地方案间共用。"/>
+                    <View style="@style/OrbitSettingDivider"/>
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:gravity="center_vertical">
+                        <TextView style="@style/OrbitQuickLabel" android:text="首页动效" android:labelFor="@+id/quick_motion"/>
+                        <Spinner android:id="@id/quick_motion" android:layout_width="match_parent" android:layout_height="48dp"/>
+                    </LinearLayout>
+                    <TextView style="@style/OrbitSettingHint" android:text="应用后立即改变本机首页动画，所有配置共用。"/>
+                </LinearLayout>
+                <LinearLayout android:id="@+id/quick_quality_page" style="@style/OrbitSection">
+                    <TextView style="@style/OrbitSectionTitle" android:text="画质与网络"/>
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/quick_auto" style="@style/OrbitSettingSwitch" android:text="按连接方式自动切换"/>
+                    <RadioGroup android:id="@+id/quick_routes" android:layout_width="match_parent"
+                        android:layout_height="wrap_content" android:orientation="horizontal" android:visibility="gone">
+                        <RadioButton android:id="@+id/quick_lan" android:layout_width="0dp" android:layout_weight="1"
+                            android:layout_height="wrap_content" android:minHeight="48dp" android:text="局域网方案" android:textColor="@color/orbit_title"/>
+                        <RadioButton android:id="@+id/quick_direct" android:layout_width="0dp" android:layout_weight="1"
+                            android:layout_height="wrap_content" android:minHeight="48dp" android:text="异地直连方案" android:textColor="@color/orbit_title"/>
+                    </RadioGroup>
+                    <TextView android:id="@+id/quick_route_hint" style="@style/OrbitSettingHint"
+                        android:accessibilityLiveRegion="polite"/>
+                    <View style="@style/OrbitSettingDivider"/>
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:gravity="center_vertical">
+                        <TextView style="@style/OrbitSectionTitle" android:layout_width="0dp" android:layout_weight="1"
+                            android:textSize="16sp" android:text="智能推荐"/>
+                        <com.google.android.material.button.MaterialButton android:id="@+id/quick_recommend"
+                            style="@style/OrbitPreset" android:layout_width="wrap_content" android:layout_weight="0"
+                            android:paddingLeft="12dp" android:paddingRight="12dp" android:textColor="@color/orbit_setting_ink"
+                            android:text="套用推荐"/>
+                    </LinearLayout>
+                    <TextView android:id="@+id/quick_preview" style="@style/OrbitSettingHint"
+                        android:textColor="@color/orbit_title" android:accessibilityLiveRegion="polite"/>
+                    <TextView android:id="@+id/quick_reason" style="@style/OrbitSettingHint"/>
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp" android:layout_marginBottom="10dp">
+                        <com.google.android.material.button.MaterialButton android:id="@+id/quick_latency" style="@style/OrbitPreset"
+                            android:text="低延迟"/>
+                        <com.google.android.material.button.MaterialButton android:id="@+id/quick_quality" style="@style/OrbitPreset"
+                            android:text="高画质" android:layout_marginStart="8dp" android:layout_marginEnd="8dp"/>
+                        <com.google.android.material.button.MaterialButton android:id="@+id/quick_economy" style="@style/OrbitPreset"
+                            android:text="省流量"/>
+                    </LinearLayout>
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:gravity="center_vertical">
+                        <TextView style="@style/OrbitQuickLabel" android:text="分辨率" android:labelFor="@+id/quick_resolution"/>
+                        <Spinner android:id="@id/quick_resolution" android:layout_width="match_parent" android:layout_height="48dp"/>
+                    </LinearLayout>
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:gravity="center_vertical">
+                        <TextView style="@style/OrbitQuickLabel" android:text="帧率" android:labelFor="@+id/quick_fps"/>
+                        <Spinner android:id="@id/quick_fps" android:layout_width="match_parent" android:layout_height="48dp"/>
+                    </LinearLayout>
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:gravity="center_vertical">
+                        <TextView style="@style/OrbitQuickLabel" android:text="帧调度" android:labelFor="@+id/quick_pacing"/>
+                        <Spinner android:id="@id/quick_pacing" android:layout_width="match_parent" android:layout_height="48dp"/>
+                    </LinearLayout>
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp">
+                        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+                            android:orientation="vertical">
+                            <TextView style="@style/OrbitQuickLabel" android:layout_width="match_parent"
+                                android:text="常规码率 · Mbps" android:labelFor="@+id/quick_bitrate"/>
+                            <EditText android:id="@id/quick_bitrate" android:layout_width="match_parent"
+                                android:layout_height="48dp" android:selectAllOnFocus="true" android:inputType="numberDecimal"
+                                android:textSize="17sp" android:textColor="@color/orbit_title" android:digits="0123456789.,"/>
+                        </LinearLayout>
+                        <Space android:layout_width="16dp" android:layout_height="1dp"/>
+                        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+                            android:orientation="vertical">
+                            <TextView style="@style/OrbitQuickLabel" android:layout_width="match_parent"
+                                android:text="计费网络 · Mbps" android:labelFor="@+id/quick_metered"/>
+                            <EditText android:id="@id/quick_metered" android:layout_width="match_parent"
+                                android:layout_height="48dp" android:selectAllOnFocus="true" android:inputType="numberDecimal"
+                                android:textSize="17sp" android:textColor="@color/orbit_title" android:digits="0123456789.,"/>
+                        </LinearLayout>
+                    </LinearLayout>
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp"
+                        android:text="计费网络填 0 时，使用常规码率的 ¼。" android:textColor="@color/orbit_muted" android:textSize="13sp"/>
+                    <TextView android:id="@+id/quick_codec" android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp" android:textColor="@color/orbit_muted" android:textSize="13sp"/>
+                </LinearLayout>
+                <LinearLayout android:id="@+id/quick_input_page" style="@style/OrbitSection">
+                    <TextView style="@style/OrbitSectionTitle" android:text="触控与键盘"/>
+                    <TextView style="@style/OrbitSettingHint" android:text="手指操作" android:labelFor="@+id/quick_touch"/>
+                    <Spinner android:id="@id/quick_touch" android:layout_width="match_parent" android:layout_height="48dp"/>
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/quick_gestures" style="@style/OrbitSettingSwitch" android:text="多点触控时使用本机手势"/>
+                    <TextView android:id="@+id/quick_gesture_hint" style="@style/OrbitSettingHint"
+                        android:accessibilityLiveRegion="polite"/>
+                    <View style="@style/OrbitSettingDivider"/>
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/quick_back" style="@style/OrbitSettingSwitch" android:text="返回键打开串流菜单"/>
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/quick_floating" style="@style/OrbitSettingSwitch" android:text="显示悬浮菜单按钮"/>
+                    <View style="@style/OrbitSettingDivider"/>
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/quick_bar" style="@style/OrbitSettingSwitch" android:text="串流时自动显示键鼠条"/>
+                    <TextView style="@style/OrbitSettingHint"
+                        android:text="在串流菜单中也能打开键鼠条。长按左键或右键可保持按下，松手释放。选「换边」可让出任务栏。"/>
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/quick_try_bar" style="@style/OrbitPreset" android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" android:minHeight="48dp" android:layout_marginTop="8dp"
+                        android:text="试用键鼠条" android:textColor="#B73C0B"/>
+                </LinearLayout>
             </LinearLayout>
-            <Space android:layout_width="16dp" android:layout_height="1dp"/>
-            <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
-                android:orientation="vertical">
-                <TextView style="@style/OrbitQuickLabel" android:layout_width="match_parent"
-                    android:text="计费网络 · Mbps" android:labelFor="@+id/quick_metered"/>
-                <EditText android:id="@id/quick_metered" android:layout_width="match_parent"
-                    android:layout_height="48dp" android:selectAllOnFocus="true" android:inputType="numberDecimal"
-                    android:textSize="17sp" android:textColor="@color/orbit_title" android:digits="0123456789.,"/>
-            </LinearLayout>
-        </LinearLayout>
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp"
-            android:text="计费网络填 0 时，使用常规码率的 ¼。" android:textColor="@color/orbit_muted" android:textSize="13sp"/>
-        <TextView android:id="@+id/quick_codec" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="4dp" android:textColor="@color/orbit_muted" android:textSize="13sp"/>
-        <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginTop="16dp"
-            android:layout_marginBottom="6dp" android:background="#E4E4E7"/>
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:gravity="center_vertical">
-            <TextView style="@style/OrbitQuickLabel" android:text="首页动效" android:labelFor="@+id/quick_motion"/>
-            <Spinner android:id="@id/quick_motion" android:layout_width="match_parent" android:layout_height="48dp"/>
-        </LinearLayout>
+        </ScrollView>
     </LinearLayout>
-</ScrollView>
+</LinearLayout>

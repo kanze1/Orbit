@@ -126,34 +126,42 @@ class Checks
         var tree = (FrameworkElement)window.Content;
         var access = BindingFlags.DeclaredOnly | BindingFlags.Instance | BindingFlags.NonPublic;
         void Call(string method, params object[] args) => typeof(MainWindow).GetMethod(method, access).Invoke(window, args);
-        void Snapshot(string name, int width, int height, Window secondary = null)
+        void Snapshot(string name, int width, int height, Window secondary = null, int scale = 1)
         {
             var tree = (FrameworkElement)(secondary ?? window).Content;
             if (tree is ScrollViewer scroller) scroller.Background = Brushes.White;
             tree.Measure(new Size(width, height)); tree.Arrange(new Rect(0, 0, width, height)); tree.UpdateLayout();
-            var image = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+            var image = new RenderTargetBitmap(width * scale, height * scale, 96 * scale, 96 * scale, PixelFormats.Pbgra32);
             image.Render(tree);
             var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(image));
             using var file = File.Create(name + ".png"); png.Save(file);
             Assert(file.Length > 10000, name + " renders");
         }
         Call("Render");
+        window.Machine.Text = "STUDIO";
+        window.Ip.Text = "192.168.50.10";
+        window.Adapter.Text = "Ethernet";
         Snapshot(".build/offline013", 820, 590);
         var monitor = (DispatcherTimer)typeof(MainWindow).GetField("clock", access).GetValue(window);
         Call("UpdateMonitoring");
         Assert(!monitor.IsEnabled, "a hidden dashboard does not poll Apollo");
         new System.Windows.Interop.WindowInteropHelper(window).EnsureHandle();
         var settings = window.BuildSettings();
-        var settingsPanel = (StackPanel)((ScrollViewer)settings.Content).Content;
-        TextBox credentials = null;
-        bool hasDisplayLink = false;
-        foreach (var control in settingsPanel.Children)
-        {
-            if (control is TextBox secret) credentials = secret;
-            if (control is Button { Content: "桌面与虚拟屏" }) hasDisplayLink = true;
-        }
-        Assert(hasDisplayLink && credentials is { Visibility: Visibility.Collapsed, IsUndoEnabled: false },
+        var credentials = settings.Credentials;
+        Assert(settings.Screens.Content.Equals("桌面与虚拟屏") && credentials is { Visibility: Visibility.Collapsed, IsUndoEnabled: false },
             "settings expose a display action but keep management credentials hidden");
+        Assert(!settings.Encoder.IsEnabled && settings.Summary.Text.Contains("未知"), "unverified host cannot edit encoder");
+        SettingsLayout.Constrain(settings, new Size(752, 856), new DpiScale(2, 2));
+        Assert(settings.MaxWidth == 376 && settings.MaxHeight == 428, "settings respect monitor work area and 200 percent scaling");
+        Snapshot(".build/settings-compact", 360, 386, settings, 2);
+        Assert(settings.Viewport.ScrollableHeight > 0 && settings.Viewport.ScrollableWidth == 0 &&
+            settings.Screens.ActualWidth > 0 && settings.Save.ActualWidth > 0, "compact settings use vertical scrolling");
+        settings.Viewport.ScrollToBottom();
+        settings.Viewport.UpdateLayout();
+        Assert(settings.Viewport.VerticalOffset == settings.Viewport.ScrollableHeight &&
+            settings.Reveal.TranslatePoint(new Point(0, settings.Reveal.ActualHeight), settings.Viewport).Y <= settings.Viewport.ActualHeight,
+            "compact settings can reach the last control");
+        Snapshot(".build/settings-compact-end", 360, 386, settings, 2);
         credentials.Text = "synthetic";
         credentials.Visibility = Visibility.Visible;
         settings.Close();
@@ -190,7 +198,8 @@ class Checks
         var power = new PowerWindow();
         power.RefreshStatus();
         var recovery = power.RecoveryPanel();
-        Assert(recovery.Content is StackPanel, "recovery settings open without writing");
+        Assert(recovery.Content is ScrollViewer { Content: StackPanel, VerticalScrollBarVisibility: ScrollBarVisibility.Auto },
+            "recovery settings scroll and open without writing");
         recovery.Close();
         Snapshot(".build/power014", 590, 890, power);
         Assert(power.Timers.Text != "无法读取当前计划", "power settings render read-only");
@@ -231,6 +240,10 @@ class Checks
         typeof(MainWindow).GetField("topology", access).SetValue(window, new DisplayTopology(1, 0, true));
         Call("Render");
         Assert(window.Devices.Children.Count == 1, "device and permissions");
+        var ready = window.BuildSettings();
+        Assert(ready.Encoder.IsEnabled && ready.Summary.Text.Contains("活动屏幕"), "settings reflect verified host and display");
+        Snapshot(".build/settings", 496, 556, ready);
+        ready.Close();
         var row = window.Devices.Children[0];
         Call("Render");
         Assert(window.Devices.Children[0] == row, "polling does not replace unchanged device controls");
